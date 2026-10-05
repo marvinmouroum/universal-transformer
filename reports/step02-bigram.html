@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 02 — Bigram Language Model · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px 24px; margin: 16px 0;
+  }
+  .tldr {
+    background: var(--accent-soft); border: 1px solid #d8dbfb;
+  }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px;
+  }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.base { background: var(--accent-soft); color: var(--accent); }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em;
+    background: #eef0f4; border-radius: 5px; padding: 1.5px 6px;
+  }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 220px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill {
+    height: 100%; border-radius: 6px; display: flex; align-items: center;
+    justify-content: flex-end; padding-right: 10px; color: #fff; font-size: 12.5px;
+    font-weight: 700; min-width: 46px;
+  }
+  .f-uniform { background: #94a3b8; } .f-untrained { background: #ef8354; }
+  .f-bigram { background: var(--accent); } .f-target { background: var(--green); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 130px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .lookuptable { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; max-width: 430px; margin: 14px 0; }
+  .cell { aspect-ratio: 1; border-radius: 3px; background: #dfe3ee; }
+  .cell.hot { background: var(--accent); }
+  .cell.dim { background: #f0f2f7; }
+  .rowlabel { font-size: 10px; color: var(--muted); align-self: center; text-align: right; padding-right: 4px; }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 02</div>
+  <h1>The Bigram Language Model</h1>
+  <p class="subtitle">The dumbest possible language model — and the number every later step must beat.</p>
+  <div class="meta">
+    PR <a href="https://github.com/marvinmouroum/universal-transformer/pull/2">#2</a>
+    · file <code>step02_bigram.py</code> (77 substantive LOC)
+    · baseline step — no paper equation (marked "—" in the mapping table)
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> We built the first working language model in this repo: it predicts the next
+  character from <em>exactly one</em> preceding character, using nothing but a 65×65 lookup table.
+  After 3000 training steps it reaches a perplexity of <strong>≈ 11.8</strong> on held-out text.
+  That number is now the repo's reference baseline — attention (step 03), blocks (05), the mini-GPT (06)
+  and the Universal Transformer (11–12) only count as progress if they drive it down.
+</section>
+
+<h2><span class="num">1</span>What is new in this step</h2>
+<section class="card">
+  <table>
+    <tr><th>Building block</th><th>Status before</th><th>Status after this step</th></tr>
+    <tr><td>Model</td><td>— none —</td><td><span class="badge new">new</span> One <code>nn.Embedding(65, 65)</code>: row <em>i</em> = logits for "what follows char <em>i</em>"</td></tr>
+    <tr><td>Training loop</td><td>—</td><td><span class="badge new">new</span> Cross-entropy + AdamW, 3000 steps, batch 256</td></tr>
+    <tr><td>Evaluation</td><td>—</td><td><span class="badge new">new</span> Perplexity <code>exp(loss)</code> on a held-out 10% split</td></tr>
+    <tr><td>Generation</td><td>—</td><td><span class="badge new">new</span> Sampling loop: softmax → multinomial → append, 300 chars</td></tr>
+    <tr><td>Context window</td><td>—</td><td><span class="badge warn">by design: 1 token</span> — that is the definition of a bigram model</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>How it works</h2>
+<section class="card">
+  <p>The entire pipeline, from raw text to generated characters:</p>
+  <div class="mermaid">
+flowchart LR
+    A["Tiny Shakespeare<br/>~1.1M chars"] --> B["char vocab<br/>65 tokens"]
+    B --> C["encode<br/>char → id 0–64"]
+    C --> D["Embedding 65×65<br/>row i = next-char logits"]
+    D --> E["softmax<br/>over 65 logits"]
+    E --> F["cross-entropy<br/>vs true next char"]
+    F -->|backward + AdamW| D
+    E -->|sampling| G["decode id → char<br/>append & repeat"]
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>The model <em>is</em> a table</h3>
+      <div class="lookuptable" title="stylized 65×65 table; one row highlighted">
+        <div class="rowlabel">"q" →</div><div class="cell dim"></div><div class="cell"></div><div class="cell dim"></div><div class="cell hot"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div>
+        <div class="rowlabel">"u" →</div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div>
+        <div class="rowlabel">"e" →</div><div class="cell hot"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell dim"></div>
+        <div class="rowlabel">" " →</div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell hot"></div>
+        <div class="rowlabel">"z" →</div><div class="cell dim"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div><div class="cell dim"></div><div class="cell"></div>
+      </div>
+      <p class="note">Stylized: each row is one context character, each cell its logit for a next
+      character. Training moved probability mass into cells like <code>"q"→"u"</code>,
+      <code>"e"→" "</code> — the model's entire "knowledge" is 4,225 numbers.</p>
+    </div>
+    <div>
+      <h3>Why it can never write words</h3>
+      <p>Its context is <strong>1 character</strong>. Whether the text said "How much" or "qzk" one
+      position back is invisible to it. All structure it can capture is <em>one step</em> of
+      transition statistics — which is exactly why its sample looks like this:</p>
+      <pre><code>Whaight theriou momaren:
+I s ond.
+Bulent</code></pre>
+      <p class="note">Word-shaped letter combinations, zero real words. This is the visual argument
+      for attention (step 03) and beyond.</p>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>Where this sits in the journey</h2>
+<section class="card">
+  <table>
+    <tr><th>Step</th><th>Adds</th><th>Context it can see</th><th>Expected effect on perplexity</th></tr>
+    <tr style="background:var(--accent-soft)">
+      <td><strong>02 · this step</strong></td><td>Lookup-table LM</td><td>1 char</td><td><span class="pill base">baseline: 11.8</span></td>
+    </tr>
+    <tr><td>03 Attention</td><td>Weighted look at all previous positions</td><td>block_size</td><td><span class="pill mid">should drop clearly</span></td></tr>
+    <tr><td>04 Multi-head</td><td>Several pattern types in parallel + position info</td><td>block_size</td><td><span class="pill mid">drop</span></td></tr>
+    <tr><td>05 Block</td><td>MLP + residuals + norms → stackable depth</td><td>block_size</td><td><span class="pill mid">drop</span></td></tr>
+    <tr><td>06 Mini-GPT</td><td>Full stack on Shakespeare, temperature/top-k</td><td>block_size</td><td><span class="pill good">real words emerge</span></td></tr>
+    <tr><td>07–12</td><td>BPE, KV-cache, enc-dec, modern variants, Universal Transformer + ACT</td><td>grows / adaptive</td><td><span class="pill good">quality & capability gains</span></td></tr>
+  </table>
+  <p class="note">Paper anchor: none — deliberately. This step exists to make progress <em>measurable</em>,
+  mirroring how the Universal Transformer paper (§4) argues its advantage against fixed baselines.</p>
+</section>
+
+<h2><span class="num">4</span>Benefit: the baseline number</h2>
+<section class="card">
+  <p>Perplexity = "how many equally likely choices is the model torn between, per character"
+  (<code>exp(cross-entropy)</code>). Lower is better; 65 = pure guessing in this vocab.</p>
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">Pure guessing (uniform)</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:100%">PPL 65 · ln 65 = 4.17 nats</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram, before training</div><div class="bar-track"><div class="bar-fill f-untrained" style="width:100%">PPL 113.8 · 4.74 nats</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram, trained (val)</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:18.2%">11.8</div></div></div>
+    <div class="bar-row"><div class="bar-label">GPT-3-class, for orientation</div><div class="bar-track"><div class="bar-fill f-target" style="width:11%">≈ 5–10</div></div></div>
+  </div>
+  <p class="note">Bars are relative to the uniform-guess width. The untrained model scores
+  <em>worse than chance</em> — random embedding rows are not yet a distribution. GPT-3 figure is
+  token-level on curated text, shown only for scale, not as a claim.</p>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <h3>Test setup</h3>
+  <p>Single run of <code>python step02_bigram.py</code> (Apple Silicon MPS, seed 1337 for
+  reproducibility, ~30 s). 90/10 train/val character split. No unit tests yet — from step 03 on,
+  every <code>src/</code> module ships with pytest tests, per the new repo convention.</p>
+  <h3>Training run (real output)</h3>
+  <table>
+    <tr><th class="num">step</th><th class="num">train loss</th><th class="num">train ppl</th><th class="num">val loss</th><th class="num">val ppl</th><th>reading</th></tr>
+    <tr><td class="num">0</td><td class="num">4.714</td><td class="num">111.5</td><td class="num">4.720</td><td class="num">112.2</td><td><span class="pill bad">worse than random</span></td></tr>
+    <tr><td class="num">500</td><td class="num">2.520</td><td class="num">12.4</td><td class="num">2.611</td><td class="num">13.6</td><td><span class="pill mid">steep drop done</span></td></tr>
+    <tr><td class="num">1000</td><td class="num">2.468</td><td class="num">11.8</td><td class="num">2.515</td><td class="num">12.4</td><td><span class="pill mid">plateau near</span></td></tr>
+    <tr><td class="num">1500</td><td class="num">2.456</td><td class="num">11.7</td><td class="num">2.473</td><td class="num">11.9</td><td><span class="pill good">val ≈ train</span></td></tr>
+    <tr><td class="num">2999</td><td class="num">2.430</td><td class="num">11.4</td><td class="num">2.469</td><td class="num">11.8</td><td><span class="pill good">final: no overfit</span></td></tr>
+  </table>
+  <div class="mermaid">
+xychart-beta
+    title "Validation loss per step (lower is better)"
+    x-axis [0, 500, 1000, 1500, 2000, 2500, 2999]
+    y-axis "cross-entropy (nats)" 2.0 --> 5.0
+    line [4.72, 2.61, 2.52, 2.47, 2.52, 2.48, 2.47]
+  </div>
+  <h3>Sanity checks — all passed</h3>
+  <ul class="obs">
+    <li><strong>Untrained vs. chance:</strong> untrained loss 4.74 vs uniform <code>ln(65) = 4.17</code> — confirms random init is not a distribution yet, and the printout makes the training effect visible from step 0.</li>
+    <li><strong>Learning happens:</strong> 4.72 → 2.47 val loss; the drop happens in the first ~500 steps (the table only holds 4,225 parameters — it saturates fast).</li>
+    <li><strong>No overfitting:</strong> val loss tracks train loss throughout (2.469 vs 2.430) — expected for a 4k-parameter model on 1M characters.</li>
+    <li><strong>Perplexity consistency:</strong> reported ppl equals <code>exp(loss)</code> at every checkpoint.</li>
+    <li><strong>Generation sanity:</strong> samples contain only characters from the vocab, and their "word-shaped gibberish" quality matches what a 1-character-context model can theoretically achieve.</li>
+  </ul>
+</section>
+
+<h2><span class="num">6</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step02_bigram.py</code></pre>
+  <p class="note">Needs only <code>torch</code> (see README setup). Downloads Tiny Shakespeare once;
+  falls back to a small embedded corpus when offline. Then continue with
+  <a href="https://github.com/marvinmouroum/universal-transformer/pull/2" style="color:var(--accent)">the PR walkthrough</a>
+  and the review notes in <code>PAPER_REVIEW.md</code>.</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 02 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a> ·
+  <a href="https://github.com/marvinmouroum/universal-transformer/pull/2">PR #2</a>
+  · next: step 03 — self-attention, the first step that can look further back than one character.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

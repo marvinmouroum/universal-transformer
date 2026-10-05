@@ -7,7 +7,9 @@ This repo is built as an educational, paper-grounded reverse engineering.
 
 1. **Branch** from `main`: `step02-bigram`, `step03-attention`, …
    (or `chore/…` for non-code changes)
-2. **Implement** in one standalone file, ≤ 100 lines of code.
+2. **Implement** in one standalone file, ≤ 100 substantive lines of code.
+   If an educational step genuinely needs more, state and justify the exception
+   in its PR.
 3. **Update `PAPER_REVIEW.md`**: fill the step's review notes, tick the
    equations checklist, extend the mapping table with the PR link.
 4. **Open a PR** using the PR template. The PR body *is* the human-readable
@@ -23,6 +25,8 @@ This repo is built as an educational, paper-grounded reverse engineering.
 
 - One step = one branch = one PR. No drive-by commits to `main`.
 - Every step file runs standalone (no imports between steps).
+- The 100-line limit protects readability; documented exceptions are allowed
+  when they make an important concept clearer.
 - Every PR answers: *what*, *why*, *grounded in which paper equation*.
 - Deviations from the paper (e.g. pre-LN vs post-LN) are documented, never silent.
 

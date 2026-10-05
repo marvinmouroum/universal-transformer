@@ -22,7 +22,7 @@
 
 ## Checklist
 
-- [ ] ≤ 100 lines of code, runs standalone
+- [ ] ≤ 100 substantive lines of code, runs standalone (or exception justified)
 - [ ] `PAPER_REVIEW.md` updated (section notes + mapping table + equations checklist)
 - [ ] Paper citation matches what the code actually does
 - [ ] Expected output documented (loss curves / sample text)

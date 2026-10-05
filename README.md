@@ -31,8 +31,9 @@ See [PLAN.md](PLAN.md) for the roadmap with learning goals and
 | 07 | BPE tokenizer | Sennrich et al., 2016 |
 | 08 | KV-cache | (engineering) |
 | 09 | Encoder–decoder + cross-attention | Vaswani §3.1 |
-| 10 | Shared weights, RoPE, RMSNorm, SwiGLU | Universal Transformers §3.1 |
-| 11 | Universal: one model, many tasks | Universal Transformers §4 |
+| 10 | Modern Transformer variants: RoPE, RMSNorm, SwiGLU | Modern architecture references |
+| 11 | Universal Transformer: shared recurrent block + time encoding | Universal Transformers §3.1 |
+| 12 | Adaptive Computation Time and length generalization | Universal Transformers §3.2, §4 |
 
 ## Process
 

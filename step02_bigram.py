@@ -5,45 +5,24 @@ No attention, no context — just a lookup table token -> logits over the vocab.
 Its perplexity is the reference number we measure later steps against.
 """
 
-import urllib.request
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-DATA_URL = ("https://raw.githubusercontent.com/karpathy/char-rnn/"
-            "master/data/tinyshakespeare/input.txt")
-FALLBACK = ("To be, or not to be, that is the question:\n"
-            "Whether 'tis nobler in the mind to suffer\n"
-            "The slings and arrows of outrageous fortune.\n" * 40)
+from src.data import CharData, load_text
 
 torch.manual_seed(1337)
 device = "mps" if torch.backends.mps.is_available() else "cpu"
 
 # --- data: character-level, so vocab = set of distinct characters -----------
-try:
-    text = urllib.request.urlopen(DATA_URL, timeout=15).read().decode("utf-8")
-except OSError:  # offline: fall back to a tiny embedded corpus
-    text = FALLBACK
-
-chars = sorted(set(text))
-vocab_size = len(chars)
-stoi = {ch: i for i, ch in enumerate(chars)}
-itos = {i: ch for ch, i in stoi.items()}
-encode = lambda s: [stoi[c] for c in s]
-decode = lambda ids: "".join(itos[i] for i in ids)
-
-data = torch.tensor(encode(text), dtype=torch.long, device=device)
-split = int(0.9 * len(data))
-train_data, val_data = data[:split], data[split:]
+data = CharData(load_text(), device=device)
+vocab_size = data.vocab_size
+train_data, val_data = data.train, data.val
 
 
 def get_batch(source, batch_size=256):
     """Bigram context length = 1: input is token i, target is token i+1."""
-    ix = torch.randint(len(source) - 1, (batch_size,), device=device)
-    x = source[ix].unsqueeze(1)
-    y = source[ix + 1].unsqueeze(1)
-    return x, y
+    return data.batch(source, block_size=1, batch_size=batch_size)
 
 
 # --- model: the entire bigram LM is one embedding table ---------------------
@@ -69,12 +48,12 @@ def perplexity(source):
 
 
 def generate(model, prompt="\n", n=300):
-    idx = torch.tensor([[stoi[prompt[-1]]]], device=device)
+    idx = torch.tensor([[data.stoi[prompt[-1]]]], device=device)
     out = []
     for _ in range(n):
         probs = F.softmax(model(idx)[:, -1], dim=-1)  # (1, V)
         idx = torch.multinomial(probs, 1)
-        out.append(itos[idx.item()])
+        out.append(data.itos[idx.item()])
     return prompt + "".join(out)
 
 

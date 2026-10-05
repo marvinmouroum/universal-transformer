@@ -8,8 +8,9 @@ Trainings-Loop, Sampling.
 - Lookup-Tabelle: Token → Logits über ganzes Vocab
 - Cross-Entropy-Loss, SGD/Adam
 - Text generieren durch wiederholtes Sampling
-- **Baseline-Charakter:** Perplexität davon ist die Untergrenze, gegen die
-  wir alle späteren Schritte messen.
+- **Baseline-Charakter:** Perplexität davon ist der Vergleichswert, gegen den
+  wir alle späteren Schritte messen. Ein besseres Modell sollte eine
+  niedrigere Perplexität erreichen.
 
 ## Step 3 — Self-Attention (`step03_attention.py`)
 **Lernziel:** Der Kern-Mechanismus.
@@ -54,15 +55,26 @@ Trainings-Loop, Sampling.
 - Padding-Masken
 - Toy-Seq2Seq-Task (z.B. Strings sortieren / reverse)
 
-## Step 10 — Moderne Upgrades (`step10_modern.py`)
+## Step 10 — Moderne Architekturvarianten (`step10_modern.py`)
 **Lernziel:** Was unterscheidet 2017-Transformer von Llama/GPT-NeoX-Style?
 - RoPE (rotary position embeddings) statt gelernter Positionen
 - RMSNorm statt LayerNorm
 - SwiGLU statt GELU-MLP
 - Alles optional zuschaltbar, A/B-Vergleich
 
-## Step 11 — Universal (`step11_universal.py`)
-**Lernziel:** Ein Modell, viele Aufgaben (T5/Flan-Style).
-- Task-Präfixe: `"translate: ..."`, `"classify: ..."`, `"summarize: ..."`
-- Multi-Task-Training auf toy tasks
-- Einfacher Chat-/CLI-Loop gegen das trainierte Modell
+_Hinweis:_ Das sind spätere Architekturvarianten, nicht Bestandteile des
+Universal-Transformer-Papers.
+
+## Step 11 — Universal Transformer (`step11_universal.py`)
+**Lernziel:** Was macht einen Universal Transformer universell?
+- Ein Transformer-Block mit **geteilten Gewichten** wird mehrfach angewandt
+- Parallel über Positionen, rekurrent über Rechenschritte
+- Time-Step-Encoding, damit das Modell seinen Rechenschritt kennt
+- Vergleich mit einem gleich großen Transformer ohne Weight Sharing
+
+## Step 12 — Adaptive Computation Time (`step12_act.py`)
+**Lernziel:** Verschiedene Tokens dürfen unterschiedlich lange rechnen.
+- Halting-Wahrscheinlichkeit pro Position, Remainder und Ponder Cost
+- Dynamische Anzahl von Rechenschritten statt fester Tiefe
+- Längengeneralisierung auf einer algorithmischen Toy-Aufgabe (z.B. Copy,
+  Reverse oder Addition): auf kurzen Sequenzen trainieren, auf längeren testen

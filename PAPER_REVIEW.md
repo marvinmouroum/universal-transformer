@@ -1,0 +1,107 @@
+# Paper Review — the journal behind the code
+
+This repo reverse-engineers the Transformer from two papers. Every PR that adds
+code **must** update this document: what the paper section says, how we
+implemented it, and what surprised us. The result is a paper review written in
+executable form.
+
+## The papers
+
+1. **[Attention Is All You Need](https://arxiv.org/abs/1706.03762)** — Vaswani et al., 2017.
+   The foundation. Introduces the Transformer: scaled dot-product attention,
+   multi-head attention, the encoder–decoder stack, positional encodings.
+2. **[Universal Transformers](https://arxiv.org/abs/1807.03819)** — Dehghani et al., 2018.
+   The "universal" upgrade: shared weights across depth (parallel-in-time
+   recurrence), Adaptive Computation Time (ACT), and the argument that this
+   makes the model Turing-complete and better at generalization.
+
+Our build path is decoder-first (GPT-style), then widens to the full
+encoder–decoder. Step 10 is an explicitly paper-external excursion into later
+architecture variants; steps 11–12 implement the Universal Transformer ideas.
+
+## Mapping: paper → code
+
+| Paper (§) | Concept | Our step | PR |
+|---|---|---|---|
+| — | Baseline: what a language model is without attention | 02 Bigram | — |
+| 3.2.1 | Scaled dot-product attention (Eq. 1) | 03 Attention | — |
+| 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | — |
+| 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | — |
+| 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | — |
+| 3.1, 4.x | Full stack, training recipe (Eqs. 6–7, label smoothing) | 06 Mini-GPT | — |
+| — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | — |
+| — | (Engineering, not in papers: KV-cache) | 08 KV-cache | — |
+| 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
+| — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | — |
+| UT §3.1 | Shared weights / parallel-in-time recurrence (UT Eqs. 1–3) | 11 Universal Transformer | — |
+| UT §3.2 | Adaptive Computation Time (UT Eqs. 4–6) | 12 ACT | — |
+| UT §4 | Universality argument, length generalization | 12 ACT experiment | — |
+
+## Review notes (filled per step)
+
+### Step 02 — Bigram baseline
+_Why start here:_ A language model is a function `P(next | context)`. A bigram
+model reads exactly **one preceding token** — it is a deliberately weak
+baseline that later architectures should beat with lower perplexity.
+
+### Step 03 — Scaled dot-product attention
+_Paper says (§3.2.1, Eq. 1):_ `Attention(Q,K,V) = softmax(QKᵀ/√d_k)·V`.
+_Notes to fill after implementation:_ why the 1/√d_k (variance of dot products
+grows with d_k → softmax saturates → vanishing gradients), why the causal mask
+is applied **before** softmax (masked positions get -∞ → probability 0).
+
+### Step 04 — Multi-head attention
+_Paper says (§3.2.2):_ project Q, K, V into h smaller subspaces, attend in
+each, concat. "Multi-head attention allows the model to jointly attend to
+information from different representation subspaces at different positions."
+_Positional encodings (§3.5):_ attention itself is permutation-invariant —
+order must be injected. The paper uses fixed sinusoids; GPT uses learned
+vectors. We compare both.
+
+### Step 05 — The block
+_Paper says (§3.1, §3.3):_ each layer = attention + position-wise FFN, each
+wrapped in residual connection + layer norm. The paper uses **post-LN**:
+`LayerNorm(x + Sublayer(x))`. We follow GPT's **pre-LN** form,
+`x + Sublayer(LayerNorm(x))`, because it trains more stably, and record the
+difference here.
+
+### Steps 06–09 — notes pending implementation.
+
+### Step 10 — Modern architecture variants
+_Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by
+either paper in this review. This step compares them honestly as a separate
+engineering excursion.
+
+### Step 11 — Universal Transformers, shared weights
+_Paper says (UT §3.1):_ instead of one distinct weight set per layer, apply
+**the same** block repeatedly (in parallel across positions, in sequence across
+depth): `H⁰ = X;  Hᵗ = T(Hᵗ⁻¹)`. Time-step encodings distinguish successive
+applications of the shared transition. GPT-style models do not share weights;
+we compare the shared model with a fixed-depth baseline.
+
+### Step 12 — Adaptive computation and universality
+_Paper says (UT §4):_ with shared recurrence + ACT the model is computationally
+universal (can approximate any sequential function); the fixed-depth vanilla
+Transformer cannot under the paper's assumptions. We test the hypothesis on a
+toy task that requires *more computation for longer inputs*: train on short
+sequences and measure performance on longer ones.
+
+_ACT (§3.2):_ each position learns when to halt. We implement the halting
+probability, remainder and ponder cost, then report both task accuracy and the
+number of computation steps used.
+
+## Equations checklist
+
+- [ ] Eq. 1 (Vaswani): scaled dot-product attention
+- [ ] Eqs. 2–4 (Vaswani): multi-head attention
+- [ ] Eq. 5 (Vaswani): sinusoidal positional encoding
+- [ ] Eq. 6 (Vaswani): Adam warmup schedule
+      (`d_model^-0.5 · min(step^-0.5, step · warmup_steps^-1.5)`)
+- [ ] UT Eqs. 1–3: parallel recurrence with shared transition
+- [ ] UT Eqs. 4–6: ACT halting + ponder cost
+
+## Review rules
+
+1. Every step PR updates this file (its section + the mapping table + checklist).
+2. PR body explains the change **for a human who hasn't read the code**.
+3. Reviewer checks: does the code match what the cited paper section actually says?

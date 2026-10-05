@@ -1,31 +1,45 @@
 # Universal Transformer — from scratch
 
-Ein Transformer, komplett von Grund auf in PyTorch – rein educational, in kleinen
-Schritten (max. 100 Zeilen Code pro Schritt), von simpel zu komplex.
+A Transformer reverse-engineered from the original papers — in small steps
+(max. 100 lines of code per step), every step landed as a **reviewed PR**.
 
-## Idee
+## The idea
 
-Jeder Schritt ist **eine eigenständig lauffähige Datei**. Du kannst jede Datei
-allein lesen und ausführen – kein import-Gewürm zwischen Schritten. Am Ende
-steht ein "Universal Transformer", der verschiedene Aufgaben (Translation,
-Klassifikation, Generierung) mit einem Modell über Task-Präfixe löst.
+Each step is **one standalone, runnable file**. You can read and execute every
+file on its own — no import spaghetti between steps. We build against the
+papers themselves:
 
-## Schritte
+1. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., 2017)
+2. [Universal Transformers](https://arxiv.org/abs/1807.03819) (Dehghani et al., 2018)
 
-Siehe [PLAN.md](PLAN.md) für die komplette Roadmap mit Lernzielen.
+**[PAPER_REVIEW.md](PAPER_REVIEW.md)** is the living review journal: what each
+paper section claims, how our code implements it, what we learned. It grows
+with every PR.
 
-| Schritt | Thema |
-|---|---|
-| 02 | Bigram Language Model (die simple Baseline) |
-| 03 | Self-Attention from scratch |
-| 04 | Multi-Head Attention + Positional Embeddings |
-| 05 | Transformer-Block (LayerNorm, Residuals, MLP) |
-| 06 | Kompletter Mini-GPT |
-| 07 | BPE-Tokenizer |
-| 08 | KV-Cache |
-| 09 | Encoder-Decoder + Cross-Attention |
-| 10 | RoPE, RMSNorm, SwiGLU |
-| 11 | Universal: ein Modell, viele Tasks |
+## Steps
+
+See [PLAN.md](PLAN.md) for the roadmap with learning goals and
+[PAPER_REVIEW.md](PAPER_REVIEW.md) for the paper mapping.
+
+| Step | Topic | Paper anchor |
+|---|---|---|
+| 02 | Bigram language model (the baseline) | — |
+| 03 | Self-attention from scratch | Vaswani §3.2.1 |
+| 04 | Multi-head attention + positional embeddings | Vaswani §3.2.2, §3.5 |
+| 05 | Transformer block (LayerNorm, residuals, MLP) | Vaswani §3.1, §3.3 |
+| 06 | Complete mini-GPT | Vaswani §3–4 |
+| 07 | BPE tokenizer | Sennrich et al., 2016 |
+| 08 | KV-cache | (engineering) |
+| 09 | Encoder–decoder + cross-attention | Vaswani §3.1 |
+| 10 | Modern Transformer variants: RoPE, RMSNorm, SwiGLU | Modern architecture references |
+| 11 | Universal Transformer: shared recurrent block + time encoding | Universal Transformers §3.1 |
+| 12 | Adaptive Computation Time and length generalization | Universal Transformers §3.2, §4 |
+
+## Process
+
+Every change goes through a PR that a human reviews and that is explained for
+humans — see [WORKFLOW.md](WORKFLOW.md). The repo is private while under
+construction; it is written to be opened up later.
 
 ## Setup
 
@@ -35,14 +49,14 @@ source .venv/bin/activate
 pip install torch
 ```
 
-Dann beliebigen Schritt ausführen:
+Run any step:
 
 ```bash
 python step02_bigram.py
 ```
 
-## Konventionen
+## Conventions
 
-- Max. 100 Zeilen Code pro Schritt
-- Kommentare erklären das *Warum*, nicht nur das *Was*
-- Keine Frameworks (kein HuggingFace, kein PyTorch Lightning) – nur PyTorch
+- Max. 100 lines of code per step
+- Comments explain the *why*, not just the *what*
+- No frameworks (no HuggingFace, no Lightning) — just PyTorch

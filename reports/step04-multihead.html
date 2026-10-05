@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 04 — Multi-Head Attention · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.eq { background: var(--accent-soft); color: var(--accent); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 230px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 10px; color: #fff; font-size: 12.5px; font-weight: 700; min-width: 46px; }
+  .f-uniform { background: #94a3b8; } .f-bigram { background: #94a3b8; }
+  .f-attn { background: #6366f1; } .f-multi { background: var(--accent); } .f-future { background: var(--green); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; letter-spacing: .01em; }
+  .eq sub, .eq sup { font-size: 60%; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 140px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 04</div>
+  <h1>Multi-Head Attention &amp; Position</h1>
+  <p class="subtitle">Why heads? Because they're free. Why position? Because attention is blind to order.</p>
+  <div class="meta">
+    Paper <strong>Vaswani et al. 2017, §3.2.2 (Eqs. 2–4) + §3.5 (Eq. 5)</strong> ·
+    files <code>step04_multihead.py</code> (87 substantive LOC) + <code>src/multihead.py</code> +
+    <code>src/positional.py</code> + <code>tests/</code>
+    · first step to <span class="badge new">beat the bigram baseline</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> We added the three things step 03 lacked, one concept each: <strong>multi-head
+  attention</strong> (Eqs. 2–4), <strong>learned positional embeddings</strong> (§3.5, with the paper's
+  sinusoidal variant implemented and compared), and a <strong>residual connection</strong>. Result:
+  <strong>val perplexity 11.9 → 9.19</strong> — the first architecture step to clearly beat the bigram
+  baseline (11.8). The ablation shows <em>positions</em> carry the step (−1.2 ppl alone), heads interact
+  with positions rather than adding on their own, learned ≈ sinusoidal (9.19 vs 9.26), and multi-head is
+  parameter-free at fixed width — exactly as the paper claims.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 03</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 03 · Attention</th><th>Step 04 · Multi-head + position</th></tr>
+    <tr><td>Attention heads</td><td>1 head, d = 32</td><td><span class="badge new">new</span> 4 heads × d = 8, concat + W<sup>O</sup> — same parameter count</td></tr>
+    <tr><td>Position knowledge</td><td>none (mask leaks a little)</td><td><span class="badge new">new</span> learned PE (GPT) + sinusoidal PE (paper), both in the library</td></tr>
+    <tr><td>Signal path</td><td>logits = head(attn(emb))</td><td><span class="badge new">new</span> residual: <code>x = x + attn(x)</code></td></tr>
+    <tr><td>Parameters</td><td>~7.3k</td><td>8,353 (4 heads, no PE) / 8,865 (learned PE)</td></tr>
+    <tr><td>val ppl</td><td>11.9</td><td><span class="badge new">9.19</span> — first to beat bigram 11.8</td></tr>
+    <tr><td>Library &amp; tests</td><td><code>src/attention.py</code> + 6 tests</td><td>+ <code>src/multihead.py</code>, <code>src/positional.py</code>, 23 more tests incl. parity</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>The mechanism: Eqs. 2–4, then Eq. 5</h2>
+<section class="card">
+  <div class="eq">MultiHead(Q, K, V) = Concat(head<sub>1</sub>, …, head<sub>h</sub>)&nbsp;W<sup>O</sup></div>
+  <div class="eq" style="font-size:17px">head<sub>i</sub> = Attention(Q&thinsp;W<sub>i</sub><sup>Q</sup>, K&thinsp;W<sub>i</sub><sup>K</sup>, V&thinsp;W<sub>i</sub><sup>V</sup>)&nbsp;&nbsp;—&nbsp;Eq. 1 inside subspace i</div>
+  <div class="mermaid">
+flowchart LR
+    X["x: (B, T, 32)<br/>tok + pos embeddings"] --> H1["head 1<br/>32→8 · Eq. 1"]
+    X --> H2["head 2<br/>32→8 · Eq. 1"]
+    X --> H3["head 3<br/>32→8 · Eq. 1"]
+    X --> H4["head 4<br/>32→8 · Eq. 1"]
+    H1 --> C["concat<br/>(B, T, 32)"]
+    H2 --> C
+    H3 --> C
+    H4 --> C
+    C --> P["W<sup>O</sup><br/>heads combine"]
+    P --> R["x + attn(x)<br/>residual"]
+    R --> LM["LM head<br/>→ next-char logits"]
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Why heads are free (and why W<sup>O</sup> exists)</h3>
+      <ul class="obs">
+        <li><strong>4 × 8 = 32.</strong> Heads <em>partition</em> the width instead of widening it:
+          4 heads × 3 projections × (32·8) = 3,072 weights = exactly one full-width head. The paper says
+          the cost "is the same as that of single-head attention with full dimensionality" — our
+          parameter count confirms it: 8,353 with 1 or 4 heads.</li>
+        <li><strong>Concat alone would be a straitjacket:</strong> each head could only ever write into
+          its own 8-dim slice. W<sup>O</sup> (the only new parameters) lets head 1's find inform how
+          head 3's is used. <code>test_one_head_reduces_to_single_head_attention</code> pins that with
+          h = 1 and W<sup>O</sup> = I the module <em>is</em> Eq. 1.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Why position must be injected (Eq. 5)</h3>
+      <ul class="obs">
+        <li><strong>Eq. 1 is a set operation.</strong> Shuffle the input tokens and the outputs shuffle
+          with them — softmax over QK<sup>T</sup> never sees an index. Order is injected by
+          <code>x = tok(idx) + pos(0..T−1)</code>.</li>
+        <li><strong>The paper's relative-position trick, verified:</strong> sinusoidal PE has
+          PE(p+k)·PE(p) independent of p — only the offset k matters. Our test
+          <code>test_dot_product_depends_only_on_the_offset</code> pins exactly that.</li>
+        <li><strong>Learned (GPT) vs sinusoidal (paper):</strong> both implemented, both swappable,
+          compared below — a tie at this scale.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>The ablation that answers "why heads, why position"</h2>
+<section class="card">
+  <p>Same recipe throughout: N_EMBD 32, d_head 8, block 16, 3000 AdamW steps, seed 1337,
+  eval = mean over 20 val batches of 512. Only one ingredient changes per row.</p>
+  <table>
+    <tr><th>Model</th><th class="num">val loss</th><th class="num">val ppl</th><th class="num">params</th><th>reading</th></tr>
+    <tr><td>1 head, no positions <span class="note">(step 03 + residual)</span></td><td class="num">2.398</td><td class="num">11.00</td><td class="num">8,353</td><td><span class="pill mid">reference</span></td></tr>
+    <tr><td>4 heads, no positions</td><td class="num">2.369</td><td class="num">10.68</td><td class="num">8,353</td><td>heads alone: small gain, <strong>zero extra params</strong></td></tr>
+    <tr><td>1 head, learned positions</td><td class="num">2.285</td><td class="num">9.83</td><td class="num">8,865</td><td><strong>positions are the big lever</strong> (−1.17 ppl)</td></tr>
+    <tr style="background:var(--accent-soft)"><td><strong>4 heads, learned positions · this step</strong></td><td class="num"><strong>2.218</strong></td><td class="num"><strong>9.19</strong></td><td class="num">8,865</td><td><span class="pill good">heads + positions interact</span></td></tr>
+    <tr><td>4 heads, sinusoidal positions</td><td class="num">2.226</td><td class="num">9.26</td><td class="num">8,353</td><td>learned ≈ sinusoidal — a tie, minus 512 params</td></tr>
+    <tr><td>4 heads, learned pos, <em>no</em> residual</td><td class="num">2.267</td><td class="num">9.65</td><td class="num">8,865</td><td>residual already worth −0.46 ppl</td></tr>
+  </table>
+  <ul class="obs">
+    <li><strong>Interaction, not addition:</strong> heads bought 0.32 ppl without positions but
+      0.64 with them. Heads can only specialize if the model can tell <em>which</em> earlier
+      character sits at <em>which</em> distance — position gives heads something to be expert about.</li>
+    <li><strong>The sinusoidal row is the paper's bet, confirmed:</strong> fixed Eq. 5 sin/cos
+      table performs within noise of learned vectors here, as §3.5 claims ("nearly identical
+      results"). GPT's learned choice matters at scale, not at block 16.</li>
+  </ul>
+</section>
+
+<h2><span class="num">4</span>Where this sits in the journey</h2>
+<section class="card">
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">Uniform guessing (reference)</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:100%">65</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram baseline (step 02)</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:18.2%">11.8</div></div></div>
+    <div class="bar-row"><div class="bar-label">Single-head attention (step 03)</div><div class="bar-track"><div class="bar-fill f-attn" style="width:18.3%">11.9</div></div></div>
+    <div class="bar-row"><div class="bar-label">Multi-head + position (this step)</div><div class="bar-track"><div class="bar-fill f-multi" style="width:14.1%">9.19</div></div></div>
+    <div class="bar-row"><div class="bar-label">What steps 05–06 must add</div><div class="bar-track"><div class="bar-fill f-future" style="width:8%">MLP · LN · depth</div></div></div>
+  </div>
+  <table>
+    <tr><th>Step</th><th>Heads / position</th><th>Extras</th><th>val ppl</th></tr>
+    <tr><td>02 Bigram</td><td>—</td><td>—</td><td><span class="pill mid">11.8</span></td></tr>
+    <tr><td>03 Attention</td><td>1 / none</td><td>—</td><td><span class="pill mid">11.9</span></td></tr>
+    <tr style="background:var(--accent-soft)"><td><strong>04 Multi-head · this step</strong></td><td>4 / learned (sin compared)</td><td>residual</td><td><span class="pill good">9.19</span></td></tr>
+    <tr><td>05 Block</td><td>4 / learned</td><td>pre-LN + MLP, stackable</td><td>next</td></tr>
+    <tr><td>06 Mini-GPT</td><td>full GPT recipe</td><td>block 256, temperature/top-k</td><td>target: ≪ 9.19</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <h3>Property tests — <code>pytest tests/</code> · 29/29 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_one_head_reduces_to_single_head_attention</code></td><td>h = 1 + W<sup>O</sup> = I is exactly Eq. 1 — no hidden extra math</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_heads_are_independent_subspaces</code></td><td>per-head projections differ; heads aren't clones</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_changing_the_future_does_not_change_the_past</code> (multi-head)</td><td>causality survives head splitting AND W<sup>O</sup> mixing</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_gradients_reach_every_projection</code></td><td>no dead heads: gradient flows through qkv and W<sup>O</sup></td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_dot_product_depends_only_on_the_offset</code></td><td>the paper's relative-position property of Eq. 5, verified numerically</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_sinusoidal_row_zero_is_the_unit_alternation</code> + spot values</td><td>Eq. 5 implemented literally: PE(0) = [0,1,0,1,…], formula holds at sampled cells</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_sinusoidal_module_is_a_frozen_drop_in</code></td><td>paper variant = zero parameters, same forward contract as learned</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_head_loop_equals_batched_implementation</code></td><td><strong>parity:</strong> the h-module teaching version ≡ batched <code>src/multihead.py</code></td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_canonical_modules_slot_into_the_teaching_lm</code> + sinusoidal swap</td><td>library modules drop into the LM without other changes</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <p class="note">Remaining 20 tests: the pre-existing data/attention suites (incl. step 03 parity) still green.</p>
+  <h3>Teaching-file run (real output, MPS, seed 1337, 1×512 val batch)</h3>
+  <pre><code>vocab 65 | block 16 | 4 heads x 8 | refs: bigram ppl 11.8, step03 1-head ppl 11.9
+multi-head + learned pos   val loss 2.210 (ppl 9.1)
+same, NO positions         val loss 2.353 (ppl 10.5)
+
+--- sample ---
+Frard nour, dawe sfall no my
+Mared
+Whito they leon stearte ish, spantor with afeor sonn in!
+Tut Youm talre our Pchaiteirs:
+And to mishe so pere noth walld home tniandbd? weole do the at misty balllls?
+
+DUTENTENTA: swe noum'ghis taron on co thip freces sof oive knees will.
+
+KOF Rhay bur Veree
+ANCHIUC</code></pre>
+  <div class="card honest">
+    <strong>Qualitative jump, honest limits.</strong> For the first time the sample has Shakespeare's
+    <em>shape</em>: real word boundaries, dialogue headers that mimic speaker names
+    ("DUTENTENTA:", "KOF Rhay bur Veree"), question marks in plausible spots. But sentences are still
+    nonsense — consistent with ppl 9.19 ≈ choosing among 9 equally likely characters. The missing
+    pieces are exactly the next steps: MLP + LayerNorm (step 05) and depth (step 06).
+  </div>
+</section>
+
+<h2><span class="num">6</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step04_multihead.py        # trains the step model + no-position ablation (~80 s on MPS)
+python -m pytest tests/ -v        # 29 tests, < 1 s</code></pre>
+  <p class="note">Review checklist from the workflow: does the code do what Eqs. 2–4 say? Check
+  <code>src/multihead.py</code> line by line against §3.2.2, <code>sinusoidal()</code> against §3.5's
+  Eq. 5 — and note the one documented deviation: the LM is attention + residual only, the full
+  block (FFN, LayerNorm) is deliberately deferred to step 05.</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 04 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 05 — the Transformer block: pre-LayerNorm, the 4×-expanded GELU MLP, and depth you
+  can actually stack.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

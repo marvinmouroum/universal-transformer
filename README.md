@@ -64,7 +64,7 @@ construction; it is written to be opened up later.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install torch
+pip install torch pytest
 ```
 
 Run any step:

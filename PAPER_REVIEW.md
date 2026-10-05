@@ -24,7 +24,7 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | Paper (§) | Concept | Our step | PR |
 |---|---|---|---|
 | — | Baseline: what a language model is without attention | 02 Bigram | [#2](https://github.com/marvinmouroum/universal-transformer/pull/2) |
-| 3.2.1 | Scaled dot-product attention (Eq. 1) | 03 Attention | — |
+| 3.2.1 | Scaled dot-product attention (Eq. 1) | 03 Attention | [#4](https://github.com/marvinmouroum/universal-transformer/pull/4) |
 | 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | — |
 | 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | — |
 | 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | — |
@@ -58,9 +58,23 @@ _Findings after implementation (run `python step02_bigram.py`):_
 
 ### Step 03 — Scaled dot-product attention
 _Paper says (§3.2.1, Eq. 1):_ `Attention(Q,K,V) = softmax(QKᵀ/√d_k)·V`.
-_Notes to fill after implementation:_ why the 1/√d_k (variance of dot products
-grows with d_k → softmax saturates → vanishing gradients), why the causal mask
-is applied **before** softmax (masked positions get -∞ → probability 0).
+_Findings after implementation (run `python step03_attention.py`):_
+- **Why 1/√d_k:** with raw dot products the score variance grows with d_k;
+  softmax then saturates to near one-hot vectors and gradients vanish. Our
+  test `test_scores_are_scaled_by_sqrt_d_k` shows unscaled scores exceeding
+  the scaled range by an order of magnitude at d_k = 512.
+- **Mask before softmax, not after:** masked positions must receive -inf
+  scores so their softmax probability is *exactly* 0. `test_first_position_
+  can_only_see_itself` and `test_identical_tokens_attend_uniformly` verify
+  the resulting weight structure.
+- **Deviation (documented):** no positional encodings yet — step 04 adds
+  learned positions. Even so, the causal mask leaks *some* position
+  information (position i can see exactly i-1 tokens).
+- **Honest result:** single-head attention (d_head 32, block 16, 3000 steps)
+  reaches val ppl **11.9 — it matches but does not beat the bigram baseline
+  (11.8)**. Attention alone is not a free win: without positional encodings,
+  multiple heads, an MLP and depth, the mechanism has little to exploit.
+  Steps 04–06 add exactly those and are expected to unlock the gain.
 
 ### Step 04 — Multi-head attention
 _Paper says (§3.2.2):_ project Q, K, V into h smaller subspaces, attend in
@@ -104,7 +118,7 @@ number of computation steps used.
 
 ## Equations checklist
 
-- [ ] Eq. 1 (Vaswani): scaled dot-product attention
+- [x] Eq. 1 (Vaswani): scaled dot-product attention
 - [ ] Eqs. 2–4 (Vaswani): multi-head attention
 - [ ] Eq. 5 (Vaswani): sinusoidal positional encoding
 - [ ] Eq. 6 (Vaswani): Adam warmup schedule

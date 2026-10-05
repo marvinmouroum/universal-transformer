@@ -38,17 +38,19 @@ See [PLAN.md](PLAN.md) for the roadmap with learning goals and
 ## How the repo converges
 
 Each step exists twice, on purpose: as a **standalone teaching file**
-(`stepNN_topic.py`, read one file, understand one idea) and as a **reviewed
+(`stepNN_topic.py`, read one file, understand one idea — it imports only the
+shared data boilerplate and inlines its new concept) and as a **reviewed
 module in the library** (`src/<module>.py` + `tests/`, the real package).
-Each step also ships a **visual report** (`reports/stepNN-<topic>.html`):
+Parity tests pin the two copies together so they cannot drift. Each step
+also ships a **visual report** (`reports/stepNN-<topic>.html`):
 diagrams, tables and the real training results, explained for humans.
 By step 12 the library is complete; a final refactor PR leaves `src/` +
 `train.py` as the coherent product. See [WORKFLOW.md](WORKFLOW.md).
 
 ```
 stepNN_topic.py          # teaching journey: one runnable file per idea
-src/                     # the assembled library (canonical versions)
-tests/                   # one test file per src/ module
+src/                     # the assembled library (data, attention, …)
+tests/                   # library tests + per-step parity tests
 reports/                 # one self-contained HTML report per step
 train.py                 # the product entry point (added later)
 ```

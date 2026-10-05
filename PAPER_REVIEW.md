@@ -25,8 +25,8 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 |---|---|---|---|
 | — | Baseline: what a language model is without attention | 02 Bigram | [#2](https://github.com/marvinmouroum/universal-transformer/pull/2) |
 | 3.2.1 | Scaled dot-product attention (Eq. 1) | 03 Attention | [#4](https://github.com/marvinmouroum/universal-transformer/pull/4) |
-| 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | — |
-| 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | — |
+| 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | [#7](https://github.com/marvinmouroum/universal-transformer/pull/7) |
+| 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | [#7](https://github.com/marvinmouroum/universal-transformer/pull/7) |
 | 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | — |
 | 3.1, 4.x | Full stack, training recipe (Eqs. 6–7, label smoothing) | 06 Mini-GPT | — |
 | — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | — |

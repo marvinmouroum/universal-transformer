@@ -25,8 +25,8 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 |---|---|---|---|
 | — | Baseline: what a language model is without attention | 02 Bigram | [#2](https://github.com/marvinmouroum/universal-transformer/pull/2) |
 | 3.2.1 | Scaled dot-product attention (Eq. 1) | 03 Attention | [#4](https://github.com/marvinmouroum/universal-transformer/pull/4) |
-| 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | — |
-| 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | — |
+| 3.2.2 | Multi-head attention (Eqs. 2–4) | 04 Multi-head | [#7](https://github.com/marvinmouroum/universal-transformer/pull/7) |
+| 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | [#7](https://github.com/marvinmouroum/universal-transformer/pull/7) |
 | 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | — |
 | 3.1, 4.x | Full stack, training recipe (Eqs. 6–7, label smoothing) | 06 Mini-GPT | — |
 | — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | — |
@@ -84,6 +84,36 @@ _Positional encodings (§3.5):_ attention itself is permutation-invariant —
 order must be injected. The paper uses fixed sinusoids; GPT uses learned
 vectors. We compare both.
 
+_Findings after implementation (run `python step04_multihead.py`; ablation
+matrix in `reports/step04-multihead.html`, 3000 steps, eval = 20×512 val
+batches, seed 1337):_
+- **Heads are free.** Splitting 32 dims into 4 heads × d_head 8 keeps the
+  parameter count identical to one full-width head (8,353 either way) —
+  heads *partition* the width instead of adding to it. That is exactly the
+  paper's claim that the total cost "is the same as ... single-head
+  attention with full dimensionality". The only new parameters are W^O
+  (Eq. 2), which lets heads combine their findings.
+- **Positions carry this step.** Learned positions alone (1 head):
+  val ppl 11.00 → 9.83. Attention is a weighted average over a *set* —
+  without PE the model cannot know WHICH earlier char is which distance
+  away. This was step 03's documented gap, and it was the bigger one.
+- **Heads and positions interact.** 4 heads bought 0.28 ppl without
+  positions (11.00 → 10.68) but 0.64 with them (9.83 → 9.19): heads can
+  only specialize if the model can tell positions apart.
+- **Learned ≈ sinusoidal here:** 9.19 vs 9.26. The paper's fixed Eq. 5
+  costs nothing measurable at block size 16 — and saves the 512-parameter
+  position table. GPT's learned choice is a scaling-era preference, not a
+  small-data winner.
+- **Residual earns its place already:** removing `x + attn(x)` costs
+  9.19 → 9.65. The raw signal must survive the attention rewrite.
+- **Honest result: first step to beat the baseline** — val ppl **9.19 vs
+  bigram 11.8 (−22%)** and step 03's 11.9. Samples gain Shakespeare's
+  *shape*: dialogue headers ("DUTENTENTA:"), real word boundaries — but
+  sentences are still nonsense. No MLP, no LayerNorm, depth 1 yet.
+- **Deviation (documented):** this is attention + residual only, NOT the
+  paper's full block (no FFN §3.3, no LayerNorm) — those arrive in step 05,
+  deliberately one concept per step.
+
 ### Step 05 — The block
 _Paper says (§3.1, §3.3):_ each layer = attention + position-wise FFN, each
 wrapped in residual connection + layer norm. The paper uses **post-LN**:
@@ -119,8 +149,8 @@ number of computation steps used.
 ## Equations checklist
 
 - [x] Eq. 1 (Vaswani): scaled dot-product attention
-- [ ] Eqs. 2–4 (Vaswani): multi-head attention
-- [ ] Eq. 5 (Vaswani): sinusoidal positional encoding
+- [x] Eqs. 2–4 (Vaswani): multi-head attention
+- [x] Eq. 5 (Vaswani): sinusoidal positional encoding
 - [ ] Eq. 6 (Vaswani): Adam warmup schedule
       (`d_model^-0.5 · min(step^-0.5, step · warmup_steps^-1.5)`)
 - [ ] UT Eqs. 1–3: parallel recurrence with shared transition

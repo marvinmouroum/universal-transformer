@@ -33,20 +33,26 @@ with step 03, every code step ships **two versions of the same concept** in
 one PR:
 
 1. **`stepNN_topic.py`** — the standalone teaching file (≤ 100 LOC, runs by
-   itself, inlines everything it needs). This is the textbook: read one file,
+   itself). It imports only shared **boilerplate** from `src/` (data
+   loading, batching) and inlines the step's *new concept* — that inline
+   copy is what the PR teaches. This is the textbook: read one file,
    understand one idea.
 2. **`src/<module>.py`** — the canonical implementation of the same concept
    (e.g. `src/attention.py`, `src/tokenizer.py`), plus a test in `tests/`.
    This is the library the repo converges to.
 
-The duplication is deliberate and accepted: the step file optimizes for
-readable pedagogy, `src/` for being the real, assembled package. By step 12
-the library is complete — nothing left to integrate at the end.
+The remaining duplication (concept code exists in the step file AND in
+`src/`) is deliberate and accepted: the step file optimizes for readable
+pedagogy, `src/` for being the real, assembled package. A **parity test**
+per step pins the two copies together, so they cannot drift apart silently.
+By step 12 the library is complete — nothing left to integrate at the end.
 
 Rules that keep the two from drifting:
 
-- Step files never import from `src/`; the library imports only from `src/`.
-- Every `src/` module gets a test in the same PR.
+- Step files import only boilerplate from `src/` and inline their concept;
+  the library imports only from `src/`.
+- Every `src/` module gets a test in the same PR; every duplicated concept
+  gets a parity test.
 - Step 02 stays as-is (the bigram baseline has no reusable part).
 - Every step ships its report under `reports/` (step 02's report was added
   retroactively to its PR).

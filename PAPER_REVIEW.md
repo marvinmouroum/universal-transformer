@@ -44,6 +44,18 @@ _Why start here:_ A language model is a function `P(next | context)`. A bigram
 model reads exactly **one preceding token** — it is a deliberately weak
 baseline that later architectures should beat with lower perplexity.
 
+_Findings after implementation (run `python step02_bigram.py`):_
+- The whole model is one `nn.Embedding(65, 65)`: row *i* holds the logit
+  distribution for "which character follows character *i*". No context axis
+  is used — input shape `(B, 1)` is the entire "context window".
+- Untrained, the model scores worse than chance (loss 4.74 vs the uniform
+  guess `ln(65) ≈ 4.17`): random embedding rows are not yet a distribution.
+- After 3000 AdamW steps: val loss **2.47 → perplexity ≈ 11.8**. This is the
+  **baseline number** every later step is measured against.
+- Samples are character-frequency gibberish with word-ish shapes
+  ("Whaight theriou momaren") — plausible letter pairs, no words. All structure
+  a bigram model can ever capture is one step of transition statistics.
+
 ### Step 03 — Scaled dot-product attention
 _Paper says (§3.2.1, Eq. 1):_ `Attention(Q,K,V) = softmax(QKᵀ/√d_k)·V`.
 _Notes to fill after implementation:_ why the 1/√d_k (variance of dot products

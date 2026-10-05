@@ -15,11 +15,43 @@ This repo is built as an educational, paper-grounded reverse engineering.
 4. **Open a PR** using the PR template. The PR body *is* the human-readable
    explanation — a reader should understand the step from the PR alone,
    without reading the code.
-5. **Review**: a human reads the PR against the cited paper section
+5. **Add the step report** `reports/stepNN-<topic>.html`: a self-contained
+   page (Mermaid diagrams, tables, charts, real run results) that shows
+   what the step adds, how it differs from the previous step, what benefit
+   it brings, and what the tests showed. The PR body is the prose; the
+   report is the visual companion.
+6. **Review**: a human reads the PR against the cited paper section
    ("does the code do what Eq. 1 actually says?"), runs the code, approves —
    or comments until it's right. The agent may also run an independent
    review pass.
-6. **Merge** with squash. The squashed commit message = `stepNN: <topic>`.
+7. **Merge** with squash. The squashed commit message = `stepNN: <topic>`.
+
+## Structure: teaching files + a growing library
+
+The end state is a coherent package, not a pile of loose scripts. Starting
+with step 03, every code step ships **two versions of the same concept** in
+one PR:
+
+1. **`stepNN_topic.py`** — the standalone teaching file (≤ 100 LOC, runs by
+   itself, inlines everything it needs). This is the textbook: read one file,
+   understand one idea.
+2. **`src/<module>.py`** — the canonical implementation of the same concept
+   (e.g. `src/attention.py`, `src/tokenizer.py`), plus a test in `tests/`.
+   This is the library the repo converges to.
+
+The duplication is deliberate and accepted: the step file optimizes for
+readable pedagogy, `src/` for being the real, assembled package. By step 12
+the library is complete — nothing left to integrate at the end.
+
+Rules that keep the two from drifting:
+
+- Step files never import from `src/`; the library imports only from `src/`.
+- Every `src/` module gets a test in the same PR.
+- Step 02 stays as-is (the bigram baseline has no reusable part).
+- Every step ships its report under `reports/` (step 02's report was added
+  retroactively to its PR).
+- After step 12, one final refactor PR turns `src/` + `train.py` into the
+  polished product and trims the step files to the pure teaching journey.
 
 ## Rules
 

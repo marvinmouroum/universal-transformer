@@ -1,6 +1,9 @@
 # Roadmap
 
 Jeder Schritt = eine Datei, max. 100 LOC, lauffähig ohne die anderen.
+Ab Step 3 liefert jeder Step-PR zusätzlich sein Modul nach `src/` (kanonische
+Implementierung + Test) — das Paket wächst parallel zum Lehrgang, siehe
+WORKFLOW.md.
 
 ## Step 2 — Bigram Language Model (`step02_bigram.py`)
 **Lernziel:** Was ist ein Language Model überhaupt? Next-Token-Prediction,

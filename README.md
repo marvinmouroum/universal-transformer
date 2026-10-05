@@ -35,6 +35,24 @@ See [PLAN.md](PLAN.md) for the roadmap with learning goals and
 | 11 | Universal Transformer: shared recurrent block + time encoding | Universal Transformers §3.1 |
 | 12 | Adaptive Computation Time and length generalization | Universal Transformers §3.2, §4 |
 
+## How the repo converges
+
+Each step exists twice, on purpose: as a **standalone teaching file**
+(`stepNN_topic.py`, read one file, understand one idea) and as a **reviewed
+module in the library** (`src/<module>.py` + `tests/`, the real package).
+Each step also ships a **visual report** (`reports/stepNN-<topic>.html`):
+diagrams, tables and the real training results, explained for humans.
+By step 12 the library is complete; a final refactor PR leaves `src/` +
+`train.py` as the coherent product. See [WORKFLOW.md](WORKFLOW.md).
+
+```
+stepNN_topic.py          # teaching journey: one runnable file per idea
+src/                     # the assembled library (canonical versions)
+tests/                   # one test file per src/ module
+reports/                 # one self-contained HTML report per step
+train.py                 # the product entry point (added later)
+```
+
 ## Process
 
 Every change goes through a PR that a human reviews and that is explained for

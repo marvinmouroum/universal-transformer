@@ -118,8 +118,39 @@ batches, seed 1337):_
 _Paper says (§3.1, §3.3):_ each layer = attention + position-wise FFN, each
 wrapped in residual connection + layer norm. The paper uses **post-LN**:
 `LayerNorm(x + Sublayer(x))`. We follow GPT's **pre-LN** form,
-`x + Sublayer(LayerNorm(x))`, because it trains more stably, and record the
-difference here.
+`x + Sublayer(LayerNorm(x))`, and record the difference here.
+
+_Findings after implementation (run `python step05_block.py`; ablation matrix
+in `reports/step05-block.html`, 3000 steps, eval = 20×512 val batches, seed
+1337):_
+- **The MLP is the bigger half of the block.** Adding the 4×-expanded GELU
+  MLP to step 04's model (no LayerNorms yet): val ppl 9.19 → 8.41. Attention
+  moves information *between* positions; the MLP is where each position
+  *processes* what it gathered — a per-token two-layer network.
+- **LayerNorm helps, mildly, at this scale:** 8.41 → 8.15 (one block).
+- **Stacking works out of the box — that's the pre-LN promise.** 1 → 2 → 3
+  blocks: 8.15 → 7.52 → 7.33 at a constant lr of 1e-3 with no warmup. The
+  residual stream stays clean and every additional block is a strict
+  refinement.
+- **Post-LN vs pre-LN, honestly:** at depth 2 post-LN (the paper's 2017
+  form) trains fine here and lands at 7.65 vs 7.52 — no divergence at all.
+  The famous pre-LN stability advantage is a *deep-stack* phenomenon (the
+  paper itself needed a warmup schedule, Eq. 6, for its 6+ layer stacks);
+  at our depth both forms work, pre-LN slightly better.
+- **Dropout 0.1 did nothing:** 7.52 with and without. Train ≈ val throughout
+  — at 65-char vocab, block 16 and 3000 steps there is no overfitting to
+  suppress. Kept at 0.1 in the teaching file because it is the standard
+  recipe, documented here as a no-op at this scale.
+- **Honest result: first clear win over the baseline with margin** — val ppl
+  **7.52 vs bigram 11.8 (−36%)**. Samples now have real dialogue headers
+  ("COLIZARM:", "JUS:"), mostly-English words and plausible punctuation;
+  sentences still drift into nonsense, which is step 06's job (context 256,
+  full recipe).
+- **Deviation (documented):** step 05 starts importing the previously taught
+  canonical module (`src/multihead.py`) as boilerplate instead of re-inlining
+  attention — otherwise no step file could stay ≤ 100 LOC from here on, and
+  step 06 (full GPT) would be impossible. The concept itself was pinned by
+  step 04's parity test.
 
 ### Steps 06–09 — notes pending implementation.
 

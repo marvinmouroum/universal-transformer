@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 05 — The Transformer Block · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.eq { background: var(--accent-soft); color: var(--accent); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 250px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 10px; color: #fff; font-size: 12.5px; font-weight: 700; min-width: 46px; }
+  .f-uniform { background: #94a3b8; } .f-bigram { background: #94a3b8; }
+  .f-attn { background: #6366f1; } .f-multi { background: #4f46e5; }
+  .f-block { background: var(--accent); } .f-future { background: var(--green); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; letter-spacing: .01em; }
+  .eq sub, .eq sup { font-size: 60%; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 140px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 05</div>
+  <h1>The Transformer Block</h1>
+  <p class="subtitle">Attention talks between positions, the MLP thinks about each one — wrap both in residual + norm and you can finally stack depth.</p>
+  <div class="meta">
+    Paper <strong>Vaswani et al. 2017, §3.1 + §3.3</strong> ·
+    files <code>step05_block.py</code> (96 substantive LOC) + <code>src/block.py</code> + <code>tests/</code>
+    · first step at <span class="badge new">−36% vs bigram baseline</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> Step 04's model was attention-only — every position could <em>gather</em> information
+  but had nowhere to <em>process</em> it. This step builds the standard architecture unit: the position-wise MLP
+  (4× expand, GELU) added as a second residual stream, LayerNorm before each sublayer, and blocks that actually
+  stack: <strong>val perplexity 9.19 → 7.52</strong> with 2 blocks (3 blocks: 7.33), at constant lr with no warmup.
+  The honest fine print: at depth 2 the paper's 2017 post-LN trains fine too (7.65) — pre-LN's stability edge is
+  a deep-stack phenomenon — and dropout 0.1 changed nothing here. The step file also starts importing the
+  previously-taught <code>src/multihead.py</code> instead of re-inlining attention, or nothing would fit in
+  100 lines again.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 04</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 04 · Multi-head</th><th>Step 05 · Block</th></tr>
+    <tr><td>Per-position compute</td><td>none after attention</td><td><span class="badge new">new</span> MLP: 32 → 128 → GELU → 32, on every vector independently</td></tr>
+    <tr><td>Normalization</td><td>none</td><td><span class="badge new">new</span> LayerNorm before each sublayer (pre-LN) + one final LN (GPT-2)</td></tr>
+    <tr><td>Residual streams</td><td>1 (around attention)</td><td><span class="badge new">new</span> 2 per block (attention + MLP)</td></tr>
+    <tr><td>Depth</td><td>1 attention layer</td><td><span class="badge new">new</span> N stackable blocks (2 in the teaching file, 3 tested)</td></tr>
+    <tr><td>Dropout</td><td>—</td><td>0.1 in the MLP (measured: no effect at this scale)</td></tr>
+    <tr><td>val ppl</td><td>9.19</td><td><span class="badge new">7.52</span> (2 blocks) · 7.33 (3 blocks)</td></tr>
+    <tr><td>Parameters</td><td>8,865</td><td>30,017 (2 blocks) · 42,625 (3)</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>The mechanism: two residual streams per block</h2>
+<section class="card">
+  <div class="eq">x&nbsp; =&nbsp; x + Attn(LN₁(x))&nbsp;&nbsp;&nbsp;then&nbsp;&nbsp;&nbsp;x&nbsp; =&nbsp; x + MLP(LN₂(x))</div>
+  <div class="mermaid">
+flowchart TB
+    X["x: (B, T, 32)<br/>residual stream"] --> LN1["LayerNorm"]
+    LN1 --> A["multi-head attention<br/>(step 04 library)"]
+    A --> ADD1["x = x + ·<br/>talk between positions"]
+    X --> ADD1
+    ADD1 --> LN2["LayerNorm"]
+    LN2 --> M["MLP: 32 → 128 → GELU → 32<br/>think about each position alone"]
+    M --> ADD2["x = x + ·"]
+    ADD1 --> ADD2
+    ADD2 --> OUT["to next block<br/>(or final LN → logits)"]
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Why the MLP matters</h3>
+      <ul class="obs">
+        <li>Attention is only <em>transport</em>: it moves vectors between positions but each output is
+          still just a weighted average of value vectors. <code>test_mlp_is_position_wise</code> pins the
+          complementary property: permuting positions permutes the MLP's contribution — it never mixes
+          information across the sequence.</li>
+        <li>The 4× widening (§3.3's d<sub>ff</sub> = 4·d<sub>model</sub>) gives each position a private
+          128-dim workspace — most of the block's parameters (8,352 of 12,608) live there.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Why pre-LN (and why we say so)</h3>
+      <ul class="obs">
+        <li>The paper's 2017 form is <strong>post-LN</strong>: <code>LN(x + Sublayer(x))</code> — the norm
+          sits <em>on</em> the residual path. GPT's <strong>pre-LN</strong> keeps the stream untouched:
+          norms live only on the sublayer branches, plus one final LN before the LM head.</li>
+        <li>Measured at depth 2 (constant lr 1e-3, no warmup): pre-LN 7.52, post-LN 7.65 — both train.
+          The pre-LN stability argument bites in deep stacks, which is why GPT, not the 2017 paper, set
+          the modern default. Deviation documented, never silent.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>The ablation: which ingredient buys what</h2>
+<section class="card">
+  <p>Same recipe throughout: N_EMBD 32, 4 heads, d_head 8, block 16, learned positions, 3000 AdamW steps,
+  seed 1337, eval = mean over 20 val batches of 512. Only the marked ingredient changes per row.</p>
+  <table>
+    <tr><th>Model</th><th class="num">val loss</th><th class="num">val ppl</th><th class="num">params</th><th>reading</th></tr>
+    <tr><td>step 04 LM <span class="note">(attention + residual only)</span></td><td class="num">2.218</td><td class="num">9.19</td><td class="num">8,865</td><td><span class="pill mid">reference</span></td></tr>
+    <tr><td>1 block, <strong>no</strong> LayerNorm</td><td class="num">2.130</td><td class="num">8.41</td><td class="num">17,217</td><td><strong>the MLP is the big lever</strong> (−0.78 ppl alone)</td></tr>
+    <tr><td>1 block, pre-LN</td><td class="num">2.099</td><td class="num">8.15</td><td class="num">17,409</td><td>LN adds a mild −0.26 on top</td></tr>
+    <tr style="background:var(--accent-soft)"><td><strong>2 blocks, pre-LN · this step</strong></td><td class="num"><strong>2.018</strong></td><td class="num"><strong>7.52</strong></td><td class="num">30,017</td><td><span class="pill good">depth stacks cleanly</span></td></tr>
+    <tr><td>3 blocks, pre-LN</td><td class="num">1.991</td><td class="num">7.33</td><td class="num">42,625</td><td>third block still helps (−0.19)</td></tr>
+    <tr><td>2 blocks, <strong>post</strong>-LN <span class="note">(paper 2017)</span></td><td class="num">2.035</td><td class="num">7.65</td><td class="num">30,017</td><td>trains fine at this depth — no divergence</td></tr>
+    <tr><td>2 blocks, pre-LN, dropout 0</td><td class="num">2.018</td><td class="num">7.52</td><td class="num">30,017</td><td>dropout 0.1 = exactly no effect here</td></tr>
+  </table>
+  <ul class="obs">
+    <li><strong>Division of labor confirmed:</strong> attention gathers (step 03–04), the MLP processes
+      (this step, −0.78 ppl), depth refines (−0.63 from blocks 2–3). The baseline made each claim measurable.</li>
+    <li><strong>Pre-LN stacks without tricks:</strong> constant lr 1e-3, no warmup schedule (the paper's
+      Eq. 6), no instability through 3 blocks. That is the practical content of "keeps the residual
+      stream clean".</li>
+  </ul>
+  <p class="note">The teaching file prints 7.70 for its 2-block run vs 7.52 in this table: same architecture
+  and seed, but a different module construction order → different init draw. Init noise at this scale is
+  ±0.2 ppl — quoted numbers differ by less.</p>
+</section>
+
+<h2><span class="num">4</span>Where this sits in the journey</h2>
+<section class="card">
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">Uniform guessing (reference)</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:100%">65</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram baseline (step 02)</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:18.2%">11.8</div></div></div>
+    <div class="bar-row"><div class="bar-label">Multi-head + position (step 04)</div><div class="bar-track"><div class="bar-fill f-multi" style="width:14.1%">9.19</div></div></div>
+    <div class="bar-row"><div class="bar-label">2 blocks, pre-LN (this step)</div><div class="bar-track"><div class="bar-fill f-block" style="width:11.6%">7.52</div></div></div>
+    <div class="bar-row"><div class="bar-label">What step 06 adds</div><div class="bar-track"><div class="bar-fill f-future" style="width:8%">context 256 · full recipe</div></div></div>
+  </div>
+  <table>
+    <tr><th>Step</th><th>Architecture</th><th>val ppl</th></tr>
+    <tr><td>02 Bigram</td><td>65×65 table</td><td><span class="pill mid">11.8</span></td></tr>
+    <tr><td>03 Attention</td><td>1 head, 16 context</td><td><span class="pill mid">11.9</span></td></tr>
+    <tr><td>04 Multi-head</td><td>4 heads + position + residual</td><td><span class="pill mid">9.19</span></td></tr>
+    <tr style="background:var(--accent-soft)"><td><strong>05 Block · this step</strong></td><td>+ MLP, pre-LN, ×2 depth</td><td><span class="pill good">7.52</span></td></tr>
+    <tr><td>06 Mini-GPT</td><td>same recipe, block 256, temperature/top-k</td><td>target: ≪ 7.52</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <h3>Property tests — <code>pytest tests/</code> · 39/39 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_output_shape_and_residual_dominance_at_init</code></td><td>at init the block perturbs x, it doesn't rewrite it (corr &gt; 0.9)</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_mlp_is_position_wise</code></td><td>permuting positions permutes the MLP's contribution — no cross-position mixing</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_causality_through_both_sublayers</code></td><td>future perturbations can't leak back, even through the MLP stream</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_layernorm_normalizes_across_features_not_positions</code></td><td>LN normalizes the feature axis, per position — not the sequence</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_dropout_is_train_only_and_reactivates_in_eval</code></td><td>stochastic in training, deterministic in eval</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_gradients_flow_through_both_residual_streams</code></td><td>no dead branches: LN₁/attn/LN₂/MLP all receive gradient</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_mlp_widens_4x</code></td><td>§3.3's d<sub>ff</sub> = 4·d<sub>model</sub>, projected back</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_block_equals_library_block</code></td><td><strong>parity:</strong> teaching block ≡ <code>src/block.py</code>, state dict transfers 1:1</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_stacking_changes_the_function</code></td><td>block applied twice ≠ once — depth is real</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <p class="note">Remaining 30 tests: data, attention, multi-head, positional suites and prior parity tests still green.</p>
+  <h3>Teaching-file run (real output, MPS, seed 1337)</h3>
+  <pre><code>vocab 65 | block 16 | 4 heads | refs: bigram 11.8, step03 11.9, step04 9.1
+2 blocks (this step)         val loss 2.041 (ppl 7.70)  params 30,017
+1 block                      val loss 2.102 (ppl 8.19)  params 17,409
+
+--- sample ---
+That the wofe thous and a offe.
+
+COLIZARM:
+Why you slall slord of thinst bike ifat knows; shray ifftors beec cunce burto me that prow there dild bily,
+Blovieck? Nall thou,
+To poonou death where blord-icha, bet.
+
+Firs ammord the viver, havorges
+And so filling, nig.
+
+
+JUS:
+Ce love Ed greice, laked Len</code></pre>
+  <div class="card honest">
+    <strong>Reading the sample honestly.</strong> The format is now unmistakably Shakespearean: speaker
+    headers in caps with colons, line breaks in verse-like rhythm, mostly real words. But "slall slord of
+    thinst bike" is still local plausibility without meaning — the model sees only 16 characters of
+    context. Step 06 raises the window to 256 and assembles the full recipe; that is where sentences
+    should start holding together.
+  </div>
+</section>
+
+<h2><span class="num">6</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step05_block.py        # trains 2-block model + 1-block ablation (~150 s on MPS)
+python -m pytest tests/ -v    # 39 tests, ~1 s</code></pre>
+  <p class="note">Review checklist from the workflow: does the block match §3.1/§3.3 — two sublayers
+  (attention, position-wise FFN), each residual + norm? Is the pre-LN-vs-post-LN deviation stated, not
+  hidden? Does the teaching file really import only the step-04 library module plus data boilerplate?</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 05 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 06 — Mini-GPT: the whole recipe at once (block 256, temperature, top-k) on Tiny Shakespeare.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

@@ -152,7 +152,43 @@ in `reports/step05-block.html`, 3000 steps, eval = 20×512 val batches, seed
   step 06 (full GPT) would be impossible. The concept itself was pinned by
   step 04's parity test.
 
-### Steps 06–09 — notes pending implementation.
+### Step 06 — Mini-GPT
+_Paper says (§3.1):_ the decoder stack — token + positional embeddings,
+N × (attention + FFN) blocks, final linear layer; trained on next-token
+prediction. The original recipe (§5.3) adds Adam **warmup (Eq. 6)** and
+**label smoothing (Eq. 7)** — see deviations below.
+
+_Findings after implementation (run `python step06_gpt.py`; 3000 steps,
+eval = 20×512 val batches, seed 1337):_
+- **Scale unlocks the mechanism.** block 16 → 256, width 32 → 128,
+  depth 2 → 4: val ppl **7.52 → 4.72** (841k params) — −37% vs step 05,
+  **−60% vs the bigram baseline (11.8)**. Four things changed at once and
+  were *not* individually ablated here — steps 04/05 already isolated
+  positions, heads, MLP and depth; this step buys context, width and
+  depth together, which is exactly what a GPT config is.
+- **Sinusoidal wins again — and for free.** Eq. 5 PE beats learned
+  positions at full scale: 4.63 vs 4.72, while *deleting* the 32,768-
+  parameter position table (808,513 params total). Same ranking as step
+  04 (9.26 vs 9.19, closer there): the paper's fixed sinusoids are not a
+  compromise, at this scale they are the better deal.
+- **Sampling knobs are visible in the raw text.** Same trained model,
+  same seed position, 400 chars each: `T=1.5, no top-k` produces word
+  salad with English-shaped pseudo-words ("'sizarns", "Horth!");
+  `T=0.7, top-k 40` gives the cleanest sample — real speaker headers
+  (MENENIUS, PAULINA), verse rhythm, near-grammatical lines. Temperature
+  reshapes the whole distribution, top-k only amputates its tail; they
+  compose.
+- **Deviation (documented):** no warmup schedule (Eq. 6) and no label
+  smoothing (Eq. 7) — plain AdamW at constant lr 1e-3. Pre-LN is why
+  this trains without warmup at depth 4 (step 05's finding); at this
+  scale label smoothing measurably hurts small-vocab LMs. The paper's
+  400k-step warmup exists for its post-LN 6-layer stack, not for ours.
+- **Structural lesson:** the learned PE table caps `forward()` at
+  block_size tokens — `generate()` must crop every step. That fixed-size
+  attention window over the whole past is exactly the O(n²) cost step
+  08's KV-cache attacks.
+
+### Steps 07–09 — notes pending implementation.
 
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by
@@ -184,6 +220,8 @@ number of computation steps used.
 - [x] Eq. 5 (Vaswani): sinusoidal positional encoding
 - [ ] Eq. 6 (Vaswani): Adam warmup schedule
       (`d_model^-0.5 · min(step^-0.5, step · warmup_steps^-1.5)`)
+      — deliberately **not** implemented in step 06; deviation documented
+      in its review notes (pre-LN + laptop scale train stably without it).
 - [ ] UT Eqs. 1–3: parallel recurrence with shared transition
 - [ ] UT Eqs. 4–6: ACT halting + ponder cost
 

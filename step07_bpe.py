@@ -6,9 +6,9 @@ Byte-pair encoding (Sennrich 2016 — GPT-2's tokenizer family, not in
 either paper under review) starts from single characters and repeatedly
 rewrites the most frequent adjacent pair as one fresh id: one learned
 merge rule per vocabulary entry beyond the alphabet. The payoff is the
-context window — at vocab 256, Tiny Shakespeare compresses ~3.5 chars
-into one token, so the same block_size 256 sees several times more text
-per attention step. The price: perplexity becomes per-TOKEN and is not
+context window — at vocab 256, Tiny Shakespeare compresses ~1.9 chars
+into one token, so the same block_size 256 sees ~85% more text per
+attention step. The price: perplexity becomes per-TOKEN and is not
 comparable across vocabularies; dividing by chars/token restores the
 honest comparison to step 06's char model.
 """

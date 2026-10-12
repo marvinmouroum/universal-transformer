@@ -47,7 +47,8 @@ def test_batch_windows_fit_even_at_max_block_size():
     assert torch.equal(y[:, :-1], x[:, 1:])
 
 
-def test_load_text_falls_back_when_offline():
+def test_load_text_falls_back_when_offline(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.data.CACHE", tmp_path / "missing.txt")
     assert "To be, or not to be" in load_text(url="http://127.0.0.1:9/x", timeout=1)
 
 

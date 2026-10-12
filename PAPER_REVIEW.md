@@ -188,7 +188,48 @@ eval = 20×512 val batches, seed 1337):_
   attention window over the whole past is exactly the O(n²) cost step
   08's KV-cache attacks.
 
-### Steps 07–09 — notes pending implementation.
+### Step 07 — BPE tokenizer
+_Scope:_ byte-pair encoding is **not in either paper under review** — it is
+Sennrich et al. 2016 (`arxiv:abs/1508.07909`), the basis of GPT-2's
+tokenizer. This step builds the engineering layer that decides what a
+"token" even is: the paper models consume whatever `src/tokenizer.py`
+hands them.
+
+_Findings after implementation (run `python step07_bpe.py`; 3000 steps,
+eval = 20×512 val batches, seed 1337, vocab 256 = 65 chars + 191 merges):_
+- **The merges read like English.** Learned in 23 s from the raw corpus:
+  `'e '`, `'th'`, `'t '`, `'s '`, `'ou'`, `'er'`, … then multi-char units
+  (`' o'`, `':\n'`). No syllable rules are programmed in — pure pair
+  frequency statistics produce them, which is the Sennrich insight.
+- **Compression at vocab 256 is modest: 1.85 chars/token** — the same
+  block_size 256 attention window now covers ~473 characters (+85% vs the
+  char model) for 890k params (+6% vs step 06's 841k; the bigger vocab
+  grows both the embedding table and the head).
+- **Honest result: a per-character tie.** Token ppl 18.42 normalizes to
+  **char-ppl 4.85** vs step 06's 4.72 (2.913 nats/token ÷ 1.85 = 1.574
+  nats/char vs 1.552). Within init noise (±0.2). BPE at this scale buys
+  *context per window*, not better next-character prediction — the raw
+  cross-entropy comparison across vocabularies (2.913 vs 1.552 "looks
+  worse") would be exactly the misleading number this metric exists to
+  prevent.
+- **Samples keep the dialogue format** (DUKE VINCENTIO, TRANIO, JULIET
+  headers, Q&A structure) and now cover ~740 chars per 400-token sample;
+  verse rhythm is slightly weaker than step 06's — fewer, harder
+  decisions per character at equal training steps.
+- **Structural note:** `src/data.py` gained a tokenizer-agnostic
+  `TokenData` base (split + batching over any pre-encoded id stream);
+  `CharData` is now the character-level special case, unchanged API.
+  `TokenData.batch` also rejects sources shorter than block_size with a
+  clear error instead of torch's cryptic randint failure.
+- **Corpus caching:** `load_text` now caches Tiny Shakespeare under
+  `data/` (gitignored) — one good connection keeps every later run
+  offline-capable. Found the hard way on a boat hotspot.
+- **Deviation (documented):** char-seeded, not byte-seeded BPE — GPT-2's
+  byte-level base alphabet (256) exists so any UTF-8 string encodes;
+  ours raises KeyError outside the training alphabet instead. A teaching
+  simplification, pinned by `test_encode_is_alphabet_bound`.
+
+### Steps 08–09 — notes pending implementation.
 
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by

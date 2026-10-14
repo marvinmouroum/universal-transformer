@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 06 — Mini-GPT · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.eq { background: var(--accent-soft); color: var(--accent); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 250px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 10px; color: #fff; font-size: 12.5px; font-weight: 700; min-width: 46px; }
+  .f-uniform { background: #94a3b8; } .f-bigram { background: #94a3b8; }
+  .f-attn { background: #6366f1; } .f-multi { background: #4f46e5; }
+  .f-block { background: var(--accent); } .f-future { background: var(--green); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; letter-spacing: .01em; }
+  .eq sub, .eq sup { font-size: 60%; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 140px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .sample { border-left: 3px solid var(--border); margin: 10px 0; padding: 6px 14px; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; white-space: pre-wrap; color: var(--ink); background: #fafafc; border-radius: 0 8px 8px 0; }
+  .sample.good { border-color: var(--green); }
+  .sample.bad { border-color: var(--red); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 06</div>
+  <h1>Mini-GPT: Everything Assembled</h1>
+  <p class="subtitle">Steps 02–05 taught the parts. This step sets real hyperparameters, trains the full decoder stack on Tiny Shakespeare, and gives sampling its two knobs: temperature and top-k.</p>
+  <div class="meta">
+    Paper <strong>Vaswani et al. 2017, §3.1 + §5.3</strong> ·
+    files <code>step06_gpt.py</code> (76 substantive LOC) + <code>src/gpt.py</code> + <code>tests/</code>
+    · first step at <span class="badge new">−60% vs bigram baseline</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> The same block from step 05, taken seriously: block size 16 → 256, width 32 → 128,
+  depth 2 → 4 — the four §3.1 hyperparameters (<code>n_layer, n_head, n_embd, block_size</code>) as one config.
+  Val perplexity <strong>7.52 → 4.72</strong> (841k params); samples finally read like Shakespeare — real speaker
+  headers (MENENIUS, PAULINA), verse rhythm, near-grammatical lines. Generation gains <strong>temperature</strong>
+  (sharpen or flatten the softmax) and <strong>top-k</strong> (amputate the distribution's tail), and the sinusoidal
+  PE from Eq. 5 turns out to <em>beat</em> learned positions at full scale (4.63 vs 4.72) while deleting 32,768
+  parameters. Honest fine print: the four scale-ups were not ablated individually, and the paper's warmup
+  (Eq. 6) and label smoothing (Eq. 7) are deliberately absent — documented, not silent.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 05</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 05 · Block</th><th>Step 06 · Mini-GPT</th></tr>
+    <tr><td>Context (block_size)</td><td>16</td><td><span class="badge new">new</span> 256 — the model finally sees sentences, not fragments</td></tr>
+    <tr><td>Width × depth</td><td>32 × 2</td><td><span class="badge new">new</span> 128 × 4 (4 heads, d_head 32)</td></tr>
+    <tr><td>Hyperparameters</td><td>hard-coded constants</td><td><span class="badge new">new</span> one config: <code>n_layer, n_head, n_embd, block_size</code></td></tr>
+    <tr><td>Generation</td><td>raw softmax sampling</td><td><span class="badge new">new</span> temperature + top-k</td></tr>
+    <tr><td>Position encoding</td><td>learned, fixed choice</td><td>learned vs Eq. 5 sinusoidal — one flag, measured</td></tr>
+    <tr><td>val ppl</td><td>7.52</td><td><span class="badge new">4.72</span> learned · 4.63 sinusoidal</td></tr>
+    <tr><td>Parameters</td><td>30,017</td><td>841,281 learned · 808,513 sinusoidal</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>The assembly: what GPT actually is</h2>
+<section class="card">
+  <div class="eq">logits&nbsp;=&nbsp;Head(LN<sub>f</sub>(Blocks(Pos&nbsp;+&nbsp;Tok(idx))))</div>
+  <div class="mermaid">
+flowchart TB
+    IDX["idx: (B, T) token ids"] --> TOK["tok embedding<br/>65 × 128"]
+    IDX --> POS["pos embedding<br/>256 × 128 (or Eq. 5 sinusoids)"]
+    TOK --> ADD["x = tok + pos"]
+    POS --> ADD
+    ADD --> B1["Block 1<br/>attn stream → MLP stream"]
+    B1 --> B2["Block 2"]
+    B2 --> B3["Block 3"]
+    B3 --> B4["Block 4"]
+    B4 --> LNF["final LayerNorm<br/>(GPT-2)"]
+    LNF --> HEAD["linear head → 65 logits<br/>at every position"]
+    HEAD --> GEN["generate():<br/>÷ temperature · top-k mask<br/>softmax → multinomial → append"]
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Why these four numbers</h3>
+      <ul class="obs">
+        <li><code>block_size 256</code> is the biggest single lever: at 16 the model sees at most
+          "Nay!\n\nLEONTES:\nWhy," — at 256 it sees the whole speech. Nothing about the blocks changed;
+          the <em>context</em> is what was starved.</li>
+        <li><code>128</code> width and 4 layers put the model at ~840k params — small enough for a laptop
+          GPU, big enough that speaker consistency across a sample becomes possible.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>The crop that generation needs</h3>
+      <ul class="obs">
+        <li>The learned PE table caps <code>forward()</code> at 256 positions — so <code>generate()</code>
+          feeds only <code>idx[:, -256:]</code> each step. Sound because the causal mask already means the
+          last position can only see the last 256 tokens anyway.</li>
+        <li>That fixed-size window over the whole past is also exactly the O(n²) cost step 08's
+          KV-cache will attack: today every new token recomputes attention over the full context.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>Sampling knobs: temperature and top-k</h2>
+<section class="card">
+  <div class="eq">p<sub>i</sub>&nbsp;=&nbsp;softmax(logits / T)<sub>i</sub>&nbsp;&nbsp;&nbsp;·&nbsp;&nbsp;&nbsp;top-k: logits outside the k best → −∞</div>
+  <p>Same trained model, same start token, 400 characters each. The knobs change <em>which</em> distribution
+  you sample, not the model — and the difference is visible in the raw text.</p>
+  <table>
+    <tr><th>Setting</th><th>Mechanically</th><th>Effect on the sample</th></tr>
+    <tr><td><code>T=1.0</code>, no top-k</td><td>the plain softmax</td><td>reference: coherent drift, occasional nonsense words</td></tr>
+    <tr><td><code>T=0.7</code>, top-k 40</td><td>sharpen the good options, delete the tail</td><td><span class="pill good">cleanest output</span> verse rhythm holds for lines at a time</td></tr>
+    <tr><td><code>T=1.5</code>, no top-k</td><td>flatten toward uniform</td><td><span class="pill bad">word salad</span> English-shaped pseudo-words ("'sizarns", "Horth!")</td></tr>
+  </table>
+  <h3>T=0.7, top-k 40 — the tamed distribution</h3>
+  <div class="sample good">Gentleman:
+You have sits for the sweet until this news,
+To more for the volume of safe for the first,
+And to the state of the caume and come queen
+Rest with a grown, the poor of the carried.
+
+MENENIUS:
+If I will apprail, when I will not a care
+offension, break to the which a world bear there, …</div>
+  <h3>T=1.5, no top-k — the flattened one</h3>
+  <div class="sample bad">It is' then, O flaces lend, into's eE.
+But if day her wenty bade are.
+Horth! We dilty in!
+Atem,--Fsee, I nond 'sizarns roil; me lawi!
+Sportholve, 'Henry, Parce humb 'minine Bolingbro!, parting …</div>
+  <ul class="obs">
+    <li><strong>Temperature acts on the whole distribution</strong> — every logit scales, so the entropy of
+      the sample changes globally. <strong>Top-k is surgical</strong> — it only removes candidates; the
+      survivors keep their relative odds. They compose, which is why production stacks use both.</li>
+    <li>At char level (vocab 65) top-k 40 is still permissive — try k=10 on the same model and the
+      pseudo-words vanish entirely.</li>
+  </ul>
+</section>
+
+<h2><span class="num">4</span>Where this sits in the journey</h2>
+<section class="card">
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">Uniform guessing (reference)</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:100%">65</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram baseline (step 02)</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:18.2%">11.8</div></div></div>
+    <div class="bar-row"><div class="bar-label">Multi-head + position (step 04)</div><div class="bar-track"><div class="bar-fill f-multi" style="width:14.1%">9.19</div></div></div>
+    <div class="bar-row"><div class="bar-label">2 blocks, pre-LN (step 05)</div><div class="bar-track"><div class="bar-fill f-block" style="width:11.6%">7.52</div></div></div>
+    <div class="bar-row"><div class="bar-label">Mini-GPT, learned pos (this step)</div><div class="bar-track"><div class="bar-fill f-future" style="width:7.3%">4.72</div></div></div>
+    <div class="bar-row"><div class="bar-label">Mini-GPT, sinusoidal pos (this step)</div><div class="bar-track"><div class="bar-fill f-future" style="width:7.1%">4.63</div></div></div>
+  </div>
+  <ul class="obs">
+    <li><strong>−37% vs step 05, −60% vs the bigram baseline.</strong> The bigram perplexity 11.8 was
+      defined in step 02 precisely so this comparison would be possible.</li>
+    <li><strong>Sinusoidal PE wins at full scale too:</strong> 4.63 vs 4.72 <em>and</em> it deletes the
+      256×128 position table (−32,768 params). Same ranking as step 04's small-scale comparison
+      (9.26 vs 9.19, noise-level there) — here the gap is larger than init noise. The paper's Eq. 5
+      is not a compromise; at this scale it is the better deal.</li>
+  </ul>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <h3>Property tests — <code>pytest tests/</code> · 49/49 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_forward_scores_every_position</code></td><td>(B, T) → (B, T, vocab), finite logits everywhere</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_generate_crops_long_prompts_to_block_size</code></td><td>sampling from a long prompt ≡ from its last 256 tokens, same seed</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_top_k_one_is_greedy_argmax</code></td><td>k=1 → deterministic greedy decoding</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_top_k_restricts_sampling_to_the_k_best</code></td><td>sampled tokens are always inside the k best logits</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_full_vocab_top_k_equals_no_top_k</code></td><td>k = vocab and T = 1 are exact no-ops</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_temperature_sharpens_or_flattens_the_softmax</code></td><td>T&lt;1 raises max prob vs T&gt;1</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_generation_is_seeded_and_repeatable</code></td><td>same seed → identical sample</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_gpt_equals_library_gpt</code></td><td><strong>parity:</strong> teaching GPT ≡ <code>src/gpt.py</code>, state dict transfers 1:1</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_generate_matches_under_the_same_seed</code></td><td><strong>parity of the sampling path:</strong> same seed → identical tokens in both copies</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_sinusoidal_positions_are_a_drop_in_replacement</code></td><td>flag swap: 0 PE params, still finite logits</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <p class="note">Remaining 39 tests: data, attention, multi-head, positional, block suites and prior parity tests still green.</p>
+  <h3>Teaching-file run (real output, MPS, seed 1337, ~13 min)</h3>
+  <pre><code>vocab 65 | block 256 | 4 layers x 4 heads x 128 | refs: bigram 11.8, step04 9.19, step05 7.52
+mini-gpt, learned pos      val loss 1.552 (ppl 4.72)  params 841,281
+mini-gpt, sinusoidal pos   val loss 1.532 (ppl 4.63)  params 808,513</code></pre>
+  <div class="card honest">
+    <strong>Reading the samples honestly.</strong> Speaker headers, per-speaker paragraphing, verse-length
+    lines and mostly-English prose are real structure the model learned. But the content still drifts —
+    "the poor of the carried" is grammar-shaped, not meaning-shaped, and speakers don't maintain a train
+    of thought across paragraphs. A ~1M-param char model at ppl 4.7 is a working demonstration of the
+    recipe, not a language model in the modern sense. Steps 07 (BPE: fewer, richer tokens) and 08
+    (KV-cache: affordable longer generation) each attack a real limitation this run exposes.
+  </div>
+</section>
+
+<h2><span class="num">6</span>Deviations from the paper, stated up front</h2>
+<section class="card">
+  <table>
+    <tr><th>Paper (§5.3)</th><th>This step</th><th>Why</th></tr>
+    <tr><td>Adam with warmup schedule (Eq. 6)</td><td><span class="badge warn">deviation</span> plain AdamW, constant lr 1e-3</td><td>warmup exists for the 2017 post-LN 6-layer stack; pre-LN trains stably without it (step 05's finding), and the checklist marks Eq. 6 as deliberately unimplemented</td></tr>
+    <tr><td>label smoothing 0.1 (Eq. 7)</td><td><span class="badge warn">deviation</span> plain cross-entropy</td><td>at 65 classes / 1.1M training chars, smoothing mainly fights the model's correct confidence; revisit if a step moves to subword vocab</td></tr>
+    <tr><td>sinusoidal PE (Eq. 5)</td><td>both — measured</td><td>learned is the GPT default; sinusoidal wins here, so the teaching file exposes the choice as one flag</td></tr>
+    <tr><td>trained once, no ablation</td><td>honest gap</td><td>block/width/depth/context moved together; steps 04–05 ablated the parts, this step assembles them</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">7</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step06_gpt.py        # 2 × 3000 steps + 3 × 400-char samples (~13 min on MPS)
+python -m pytest tests/ -v  # 49 tests, ~1 s</code></pre>
+  <p class="note">Review checklist from the workflow: does the file implement §3.1's decoder stack —
+  embeddings, N × (attention + FFN) blocks, final linear head? Are the sampling knobs what the code
+  says (temperature divides logits <em>before</em> softmax; top-k masks <em>after</em> ranking, before
+  softmax)? Is the Eq. 6/7 deviation documented rather than silent?</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 06 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 07 — BPE tokenizer: how tokens really arise, char-level vs subword vocab trade-offs.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

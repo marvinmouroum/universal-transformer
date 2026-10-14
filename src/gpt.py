@@ -36,11 +36,11 @@ class GPT(nn.Module):
         self.ln_f = nn.LayerNorm(n_embd)
         self.head = nn.Linear(n_embd, vocab_size)
 
-    def forward(self, idx):
+    def forward(self, idx, cache=None):
         x = self.tok(idx) + self.pos(torch.arange(idx.size(1),
                                                   device=idx.device))
-        for block in self.blocks:
-            x = block(x)
+        for i, block in enumerate(self.blocks):
+            x = block(x, cache, i)
         return self.head(self.ln_f(x))
 
     @torch.no_grad()

@@ -30,7 +30,7 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | [#8](https://github.com/marvinmouroum/universal-transformer/pull/8) |
 | 3.1, 4.x | Full stack, training recipe (Eqs. 6–7, label smoothing) | 06 Mini-GPT | [#9](https://github.com/marvinmouroum/universal-transformer/pull/9) |
 | — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | [#10](https://github.com/marvinmouroum/universal-transformer/pull/10) |
-| — | (Engineering, not in papers: KV-cache) | 08 KV-cache | — |
+| — | (Engineering, not in papers: KV-cache) | 08 KV-cache | pending |
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
 | — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | — |
 | UT §3.1 | Shared weights / parallel-in-time recurrence (UT Eqs. 1–3) | 11 Universal Transformer | — |
@@ -229,7 +229,45 @@ eval = 20×512 val batches, seed 1337, vocab 256 = 65 chars + 191 merges):_
   ours raises KeyError outside the training alphabet instead. A teaching
   simplification, pinned by `test_encode_is_alphabet_bound`.
 
-### Steps 08–09 — notes pending implementation.
+### Step 08 — KV-cache
+_Scope:_ caching is **engineering, not in either paper** — the papers never
+say generation must recompute. Step 08 attacks the O(n²) in decoding.
+
+_Findings after implementation (run `python step08_kv_cache.py`; untrained
+4×128 model, seed 1337 — correctness and timing are weight-independent):_
+- **The quadratic is real and visible in one number:** 400 tokens cost
+  69,760 token-forwards with full recompute (`sum(min(i, 256))`) vs
+  **400 with the cache — 174× less work**. Producing token n re-runs the
+  stack over all n tokens and throws away every K/V it just computed.
+- **Correctness is exact, with a documented boundary:** same seed ⇒ the
+  cached path samples the *identical* 200 tokens as full recompute
+  (`test_cached_generation_matches_full_within_the_window`). The split
+  point is principled: once the 256-window slides, full recompute
+  renumbers positions 0..255 while the cache keeps each token's original
+  positional embedding — same information, different bookkeeping.
+- **A test-found bug worth naming:** the first draft re-processed the
+  prompt's last token after prefill (positions shifted, duplicate K/V).
+  Parity caught it immediately — prefill's own logits must produce the
+  first sampled token. Also found: eviction must slice to block_size,
+  not drop one row, or multi-token appends overshoot the window.
+- **Wall-clock is honest work, backend-dependent** (400 tokens, block
+  256, PyTorch eager):
+  - **CPU: cache wins everywhere** — 4.8× at 0.8M params, 7.1× at 25M,
+    7.6× at 85M, 9.4× at block 1024 (476→2369 tok/s at 0.8M).
+  - **MPS: cache loses below ~85M params** (0.7× at 0.8M and 25M, 1.2×
+    at 85M) — eager-mode kernel-launch overhead per tiny step dominates
+    until matmuls do. The teaching file prints both backends so nobody
+    reads the MPS row as "the cache is pointless".
+  - Production stacks (CUDA graphs, compiled kernels, batched serving)
+    amortize exactly the overhead that hides the arithmetic win here.
+- **Implementation shape:** `src/multihead.py` gained an optional
+  `(cache, layer_idx)` pair — cached steps need no causal mask because
+  the cache ends in the present; `src/block.py`/`src/gpt.py` pass it
+  through; the no-cache path is byte-identical to step 07 (pinned).
+  `src/kv_cache.py` = `KVCache` + `generate_cached` with the same
+  contract as `GPT.generate`.
+
+### Steps 09–12 — notes pending implementation.
 
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by

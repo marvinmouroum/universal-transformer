@@ -12,6 +12,12 @@ per-head width, exactly as Eq. 1 requires (not by the model width).
 Since step 08, forward optionally takes a KV cache: k/v of the incoming
 tokens are appended to the cache before attention, so incremental decoding
 attends to every past token without recomputing it (see src/kv_cache.py).
+
+Since step 09, forward also accepts an explicit `mask` override (bool,
+True = forbidden, broadcastable against the (B, h, T, S) scores): the
+encoder passes a padding-only mask — bidirectional, no causal triangle —
+and cross-attention passes source padding. Default None keeps the causal
+contract above byte-identical.
 """
 
 import torch
@@ -35,16 +41,17 @@ class MultiHeadAttention(nn.Module):
         B, T, _ = t.shape
         return t.view(B, T, self.n_head, self.d_head).transpose(1, 2)
 
-    def forward(self, x, cache=None, layer_idx=0):
+    def forward(self, x, cache=None, layer_idx=0, mask=None):
         B, T, C = x.shape
         q, k, v = self.qkv(x).split(C, dim=2)
         q, k, v = map(self.split_heads, (q, k, v))
         if cache is not None:
             k, v = cache.update(layer_idx, k, v)
-        # full pass (q covers the whole window): causal mask as always;
-        # cached single-token step: q is the newest token, k/v end in the
-        # present — there IS no future, so no mask exists to apply.
-        mask = causal_mask(k.size(2), x.device) if k.size(2) == T else None
+        # default mask as before: causal on full passes, none on cached
+        # single-token steps. The explicit override (step 09) replaces it
+        # wholesale — padding-only masks make attention bidirectional.
+        if mask is None and k.size(2) == T:
+            mask = causal_mask(k.size(2), x.device)
         out, _ = scaled_dot_product_attention(q, k, v, mask)
         out = out.transpose(1, 2).contiguous().view(B, T, C)  # concat heads
         return self.proj(out)

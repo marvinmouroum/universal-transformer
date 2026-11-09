@@ -31,7 +31,10 @@ class Block(nn.Module):
             nn.Linear(4 * n_embd, n_embd),
         )
 
-    def forward(self, x, cache=None, layer_idx=0):
-        x = x + self.attn(self.ln1(x), cache, layer_idx)
+    def forward(self, x, cache=None, layer_idx=0, mask=None):
+        # mask (step 09): explicit attention mask override — padding-only
+        # for the bidirectional encoder stack, causal | padding for the
+        # decoder. Default None keeps the causal self-attention of 04-08.
+        x = x + self.attn(self.ln1(x), cache, layer_idx, mask)
         x = x + self.mlp(self.ln2(x))
         return x

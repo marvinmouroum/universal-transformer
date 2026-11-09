@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 09 — Encoder–Decoder · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 09</div>
+  <h1>Two Sequences, One Bridge: the Encoder–Decoder</h1>
+  <p class="subtitle">GPT talks to itself. The 2017 paper's real target was seq2seq: an encoder reads the source, a decoder writes the target — joined by cross-attention, the first attention that mixes <em>two different</em> sequences. Learned from examples alone: sort up to 8 digits, 99.8% of held-out sequences right.</p>
+  <div class="meta">
+    Scope <strong>Vaswani §3.1 (the two stacks) + §3.2.3 (masks &amp; cross-attention)</strong> ·
+    files <code>step09_encoder_decoder.py</code> (≤ 100 LOC + documented exception) + <code>src/encoder_decoder.py</code> + <code>tests/</code>
+    · <span class="badge new">99.8% val sequence accuracy</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> Steps 03–08 built one sequence talking to itself. This step adds the second classic
+  Transformer type: a <strong>bidirectional encoder</strong> reads the whole source at once (nothing to hide),
+  a <strong>causal decoder</strong> writes the target, and a third sublayer — <strong>cross-attention</strong> —
+  carries the source into every generation step (queries from the decoder stream, keys/values from the encoder
+  output). Batching variable-length rows forces a <strong>mask zoo</strong>: padding masks for three attentions
+  plus the causal triangle, and pads must get softmax weight <em>exactly 0</em>. Proof of the shape: sorting
+  random digit rows reaches <strong>99.8% sequence / 99.9% token accuracy</strong> in ~16 s on mps at 235k
+  params — and three silent mask bugs (wrong chunk dim, pads sorted into targets, EOS at the tensor edge)
+  were caught by tests, not by crashes.
+</section>
+
+<h2><span class="num">1</span>What is new vs. steps 06/08</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 06/08 · decoder-only GPT</th><th>Step 09 · encoder–decoder</th></tr>
+    <tr><td>Sequences</td><td>one — the model attends to its own past</td><td><span class="badge new">new</span> two — a source is <em>read</em>, a target is <em>written</em></td></tr>
+    <tr><td>Attention types</td><td>causal self-attention only</td><td><span class="badge new">new</span> + bidirectional self-attention (encoder) + cross-attention (the bridge)</td></tr>
+    <tr><td>Decoder sublayers</td><td>2: self-attn, MLP</td><td><span class="badge new">new</span> 3: self-attn, cross-attn, MLP — §3.1's decoder diagram</td></tr>
+    <tr><td>Masks</td><td>one causal triangle</td><td><span class="badge new">new</span> mask zoo: padding ×3 uses + causal + loss <code>ignore_index</code></td></tr>
+    <tr><td>Sequence lengths</td><td>fixed 256 window, no pads</td><td><span class="badge new">new</span> explicit per-row lengths; batch padded to max</td></tr>
+    <tr><td>Generation</td><td>KV-cache incremental decoding (step 08)</td><td>greedy argmax from BOS; frozen pad tail after EOS</td></tr>
+    <tr><td>Task</td><td>next Shakespeare char</td><td>sort ≤ 8 random digits — learned from examples alone</td></tr>
+  </table>
+  <p class="note">Self-attention only ever mixes positions of ONE sequence with itself. Bridging two sequences is a structural change — no amount of decoder-only context fakes it.</p>
+</section>
+
+<h2><span class="num">2</span>The mechanism: two stacks and the bridge</h2>
+<section class="card">
+  <div class="mermaid">
+flowchart TB
+    subgraph ENC["ENCODER — reads the source · BIDIRECTIONAL"]
+        direction TB
+        SIN["source: 7 3 9 5 PAD PAD<br/>+ token & position embeddings"] --> EA["self-attention ×2 blocks<br/>mask = PADDING ONLY<br/>every position reads every real token"]
+    end
+    EA --> MEM["memory: keys + values of the source"]
+    subgraph DEC["DECODER — writes the target · CAUSAL"]
+        direction TB
+        DIN["target prefix: BOS 3<br/>+ token & position embeddings"] --> DA["causal self-attention<br/>mask = TRIANGLE + target pads"]
+        DA --> CA["CROSS-ATTENTION<br/>Q from the decoder stream<br/>K + V from the memory"]
+        CA --> ML["MLP, then linear head"]
+    end
+    MEM -- "K, V" --> CA
+    ML --> OUT["logits → next digit … until EOS"]
+  </div>
+  <div class="eq">Attention(Q<sub>decoder</sub>, K<sub>memory</sub>, V<sub>memory</sub>) = softmax(Q<sub>decoder</sub> K<sub>memory</sub>ᵀ / √d_head) · V<sub>memory</sub></div>
+  <div class="grid2">
+    <div>
+      <h3>Why the encoder has no causal mask</h3>
+      <ul class="obs">
+        <li>A source arrives complete — "hiding the future" would mean hiding input the decoder is
+          explicitly allowed to read. §3.1's encoder stack is plain self-attention + FFN.</li>
+        <li>So its ONLY mask is padding: the same <code>Block</code> as steps 05–08, called with a
+          padding-only mask override — bidirectionality costs zero new code.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What cross-attention buys</h3>
+      <ul class="obs">
+        <li>Every output position consults the ENTIRE source — for sorting, each emitted digit
+          needs a global view ("which values are still missing?").</li>
+        <li>The projection split makes the direction explicit: <code>self.q(x)</code> for queries,
+          a separate <code>self.kv(memory)</code> for keys and values — Q and K/V never see each
+          other's input sequence.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>The mask zoo</h2>
+<section class="card">
+  <p>Batches pad every row to the batch max, so padding enters <em>four</em> places — each attention's
+  keys, and the loss. The paper's requirement is strict: attention layers "employ zero attention over
+  padding", i.e. pad keys get softmax weight <strong>exactly 0.0</strong> (masked to −inf <em>before</em>
+  the softmax, not down-weighted after).</p>
+  <table>
+    <tr><th>Where</th><th>Q from</th><th>K/V from</th><th>Mask</th><th>Effect</th></tr>
+    <tr><td>encoder self-attention</td><td>source position</td><td>all source positions</td><td><span class="badge warn">padding</span> source pads only</td><td>bidirectional read — no future to hide</td></tr>
+    <tr><td>decoder self-attention</td><td>target position</td><td>target prefix ≤ i</td><td><span class="badge warn">causal</span> triangle ∪ <span class="badge warn">padding</span> target pads</td><td>writes left-to-right; pad tail is dead</td></tr>
+    <tr><td>cross-attention</td><td>decoder position</td><td>whole memory</td><td><span class="badge warn">padding</span> source pads only</td><td>every output step reads the entire real source</td></tr>
+    <tr><td>loss</td><td>—</td><td>—</td><td><code>ignore_index=PAD</code></td><td>padded slots contribute no gradient, no accuracy</td></tr>
+  </table>
+  <ul class="obs">
+    <li><strong>Zero means zero:</strong> <code>masked_fill(-inf)</code> before softmax → exp(−inf) = 0
+      exactly. The tamper tests prove junk written into pad slots cannot change a single real output.</li>
+    <li><strong>Documented boundary:</strong> <code>padding_mask</code> assumes every row length ≥ 1 — a
+      fully padded row would softmax over all −inf and produce NaN. True for every batch here by
+      construction.</li>
+    <li><strong>Why sorting is a good probe:</strong> it needs both halves of the architecture — a
+      permutation-invariant read (bidirectional encoder) and position-by-position emission (causal decoder
+      + cross-attn). A decoder-only model could only sort by inventing its own delimiter protocol.</li>
+  </ul>
+</section>
+
+<h2><span class="num">4</span>Training: the real numbers</h2>
+<section class="card">
+  <p>The teaching file's own output (2 encoder + 2 decoder layers × 2 heads × 64 emb, seed 1337, mps):</p>
+  <pre><code>enc-dec seq2seq: sort &lt;= 8 digits | 2+2 layers x 2 heads x 64 | device mps
+step    0 | train loss 2.680
+step  500 | train loss 0.063
+step 1000 | train loss 0.004
+step 1500 | train loss 0.007
+step 1999 | train loss 0.000
+val seq acc 99.8% | val token acc 99.9% | params 235,149
+  src [5, 3, 4, 3] -&gt; gold [3, 3, 4, 5, 11] | pred [3, 3, 4, 5, 11]
+  src [8, 6, 9, 9] -&gt; gold [6, 8, 9, 9, 11] | pred [6, 8, 9, 9, 11]
+  src [9, 7, 2, 8, 6, 1, 8] -&gt; gold [1, 2, 6, 7, 8, 8, 9, 11] | pred [1, 2, 6, 7, 8, 8, 9, 11]</code></pre>
+  <table>
+    <tr><th>Metric</th><th>Value</th></tr>
+    <tr><td>Task</td><td>sort 1–8 random digits, input <code>[BOS s₁…s_L]</code> → output <code>[sorted… EOS]</code>, pad-tailed</td></tr>
+    <tr><td>Config</td><td>2+2 layers × 2 heads × 64 emb, block 16, vocab 13 (10 digits + BOS/EOS/PAD)</td></tr>
+    <tr><td>Parameters</td><td>235,149</td></tr>
+    <tr><td>Train loss (AdamW 1e-3, batch 64)</td><td>2.680 → 0.000 over 2000 steps</td></tr>
+    <tr><td>Val sequence accuracy</td><td><span class="pill good">99.8%</span> (512 held-out rows, greedy decode)</td></tr>
+    <tr><td>Val token accuracy</td><td><span class="pill good">99.9%</span></td></tr>
+    <tr><td>Wall-clock</td><td>~16 s on mps (16.6 s user time, review re-run)</td></tr>
+  </table>
+  <div class="card honest" style="margin-top:14px">
+    <strong>Honest reproduction note.</strong> The review pass re-ran the identical command: it landed at
+    <strong>99.0% / 99.6%</strong> with one long sample sorted wrong at the tail — mps training kernels are
+    not bit-deterministic run-to-run. The headline numbers above are the implementer's run, reproduced
+    exactly on the first review run; across runs the result sits in a 99.0–99.8% band, i.e. "task solved,
+    modulo a rare tail slip" — not a fixed constant.
+  </div>
+</section>
+
+<h2><span class="num">5</span>What we tested</h2>
+<section class="card">
+  <h3>Property + parity tests — <code>pytest tests/</code> · 85/85 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_padding_mask_true_exactly_beyond_each_length</code></td><td>mask is True exactly past each row's length</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cross_attention_shape_across_different_lengths</code></td><td>output follows x's width, keys follow memory's — two independent lengths</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cross_attention_mask_makes_padded_memory_invisible</code></td><td><strong>core:</strong> tampering memory at pad slots changes nothing; without the mask it does</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_encoder_is_bidirectional_all_positions_see_the_swap</code></td><td><strong>core:</strong> swapping two source tokens moves EVERY memory row — a causal stack would freeze the prefix</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_decoder_position_i_cannot_see_future_j</code></td><td><strong>core:</strong> perturbing a future target never leaks into earlier logits (causality survives the bridge)</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_target_padding_is_dead_keys_in_decoder_self_attention</code></td><td>junk in the pad tail leaves real positions' logits identical</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_greedy_decode_starts_at_bos_and_freezes_finished_rows</code></td><td>BOS start, EOS stop marker, deterministic width via frozen pad tail</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_seq2seq_equals_library_encoder_decoder</code></td><td><strong>parity:</strong> teaching ≡ library, logits to 1e-6 under shared weights</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_greedy_decode_matches_under_the_same_weights</code></td><td><strong>parity:</strong> identical decoded tokens</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_padding_mask_contract_is_shared</code></td><td><strong>parity:</strong> the mask helper cannot drift between copies</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <div class="card honest" style="margin-top:14px">
+    <strong>Three bugs the tests caught before they could ship — all silent mask failures.</strong>
+    (1) The fused K/V projection was chunked on the wrong dim: every head received half-dims of both
+    k and v — outputs stayed entirely plausible, only parity failed. (2) Targets were sorted from
+    <em>unmasked</em> rows, sorting PAD into the digits — it only works because the specials are numbered
+    last (PAD = 12 &gt; digits 0–9), so pads park at the tail of the sort. (3) The EOS scatter index equals
+    the row length, which for full-length rows is the tensor edge — the extra pad column must be added
+    <em>before</em> scattering. None raised an exception: masks are exactly the kind of code whose failures
+    look like training noise. Lesson: pin masks with tamper tests, not types.
+  </div>
+  <p class="note" style="margin-top:12px">Independent review pass: all five paper-critical properties re-verified
+  from scratch outside the repo's suite — encoder bidirectional under source perturbation (early <em>and</em> late
+  perturbations move every position), decoder causal under future perturbation, cross-attention Q from the decoder
+  stream / K,V from the memory with no accidental triangle over the source, pad keys at softmax weight exactly
+  0.0 with rows summing to 1, and the 1/√d_head scale (distinguishable from 1/√d_model). Prior suites still green.</p>
+</section>
+
+<h2><span class="num">6</span>Deviations and boundaries, stated up front</h2>
+<section class="card">
+  <table>
+    <tr><th>Item</th><th>Choice</th><th>Why</th></tr>
+    <tr><td>LayerNorm placement</td><td><span class="badge warn">deviation</span> pre-LN, repo-wide since step 05</td><td>2017 used post-LN; pre-LN trains stably at this depth without warmup (step 05 compared both)</td></tr>
+    <tr><td>Decoding</td><td><span class="badge warn">deviation</span> greedy argmax, frozen pad tail after EOS</td><td>the paper's beam search (§5.3, beam 4 + length penalty) is an inference extra; parity pins the loop identical in both copies</td></tr>
+    <tr><td>Token embeddings</td><td><span class="badge warn">deviation</span> one shared table for both stacks, separate output head</td><td>§3.4 explicitly suggests sharing; the head must stay separate (source and target distributions differ)</td></tr>
+    <tr><td>Warmup (Eq. 6)</td><td>none — constant AdamW 1e-3</td><td>step 06's finding: pre-LN + toy scale train stably without it</td></tr>
+    <tr><td>Dropout</td><td>recipe slot kept at 0.0</td><td>no-op at this scale (step 05's measurement)</td></tr>
+    <tr><td>Generation speed</td><td>decoder re-runs its stack per token</td><td>step 08's KV-cache is the known fix — deliberately not wired in, so the new concept stays isolated</td></tr>
+    <tr><td>Teaching file size</td><td>slightly over the 100-LOC rule</td><td>documented exception per WORKFLOW.md: bridge AND masks are both this step's concept</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">7</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step09_encoder_decoder.py    # train + eval, ~16 s on mps
+python -m pytest tests/ -v          # 85 tests, ~1 s</code></pre>
+  <p class="note">Review checklist from the workflow: is the encoder's only mask padding (bidirectional)? Is the
+  decoder's self-attention causal AND pad-masked? Do cross-attention queries come from the decoder stream while
+  keys/values come from the memory? Do pad keys get softmax weight exactly zero — and does a test prove it by
+  tampering? Are targets built from masked rows (no PAD inside the digits)? Does the decode loop start at BOS,
+  emit EOS, and freeze afterwards?</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 09 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 10 — modern variants: RoPE, RMSNorm, SwiGLU.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

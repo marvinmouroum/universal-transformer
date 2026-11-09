@@ -267,7 +267,62 @@ _Findings after implementation (run `python step08_kv_cache.py`; untrained
   `src/kv_cache.py` = `KVCache` + `generate_cached` with the same
   contract as `GPT.generate`.
 
-### Steps 09–12 — notes pending implementation.
+### Step 09 — Encoder–decoder + cross-attention
+_Paper says (§3.1, §3.2.3):_ the 2017 Transformer is a seq2seq machine. The
+encoder stack reads the source with plain **bidirectional** self-attention —
+a source is fully given, there is no future to hide. The decoder stack writes
+the target with **masked** self-attention (§3.2.3's causal mask) plus a third
+sublayer, "encoder-decoder attention": "the queries come from the previous
+decoder layer, and the memory keys and values come from the output of the
+encoder. This allows every position in the decoder to attend over all
+positions in the input sequence." And because batches are padded, every
+attention layer must "employ zero attention over padding" — pad keys at
+softmax weight exactly 0.
+
+_Findings after implementation (run `python step09_encoder_decoder.py`; task:
+sort ≤ 8 random digits, 2000 steps, 2+2 layers × 2 heads × 64 emb, seed 1337,
+~16 s on mps; review re-runs landed at 99.0–99.8% seq acc — mps kernels are
+not run-to-run deterministic, the band is "task solved"):_
+- **Cross-attention is the one thing self-attention cannot fake.** Self-
+  attention only ever mixes positions of ONE sequence with itself; bridging
+  two is a structural change, not a data trick. The decoder layer grows from
+  two to three residual sublayers (self-attn, cross-attn, MLP) — exactly
+  §3.1's decoder diagram, and the same `scaled_dot_product_attention` kernel
+  from step 03 serves all of it.
+- **Result: the task is learned essentially perfectly.** Val sequence acc
+  **99.8%**, val token acc **99.9%** (512 held-out rows, greedy decoding),
+  train loss **2.680 → ~0.000** over 2000 AdamW steps at **235,149 params**.
+  The independent review pass re-verified the five paper-critical properties
+  from scratch — encoder bidirectional under source perturbation, decoder
+  causal under future perturbation, cross-attention Q from the decoder
+  stream and K/V from the memory, pad keys at softmax weight *exactly 0.0*,
+  scores scaled by 1/√d_head — all hold; `pytest tests/` is 85/85.
+- **The mask zoo, concretely:** encoder self-attention sees ONLY the padding
+  mask (bidirectional); decoder self-attention is `causal | target-padding`;
+  cross-attention sees only source padding (no triangle — the whole source is
+  "past"); the loss adds `ignore_index=PAD`. Each mask is guarded by a
+  tamper test that proves junk at pad slots cannot change real outputs.
+- **What masks get wrong, silently — three bugs the tests caught before they
+  could ship:** (1) the fused K/V projection was chunked on the wrong dim,
+  handing every head half-dims of both k and v — outputs stayed plausible,
+  only the parity test failed; (2) targets were sorted from UNMASKED rows,
+  sorting PAD into the digits — it only works because the specials are
+  numbered last (PAD = 12 > digits 0–9), so pads park at the tail of the
+  sort; (3) the EOS scatter index equals the row length, which for
+  full-length rows is the tensor edge — the extra pad column must exist
+  before scattering. None of the three crashed loudly: masks are exactly the
+  kind of code whose failures look like training noise, and every one was
+  caught by a property/parity test instead of an exception.
+- **Deviation (documented):** greedy argmax decoding instead of the paper's
+  beam search (§5.3, beam 4 + length penalty) — teaching scale; the parity
+  test pins the decode loop identical in both copies. Pre-LN instead of 2017
+  post-LN is the repo-wide choice (step 05). One shared token table for both
+  stacks (§3.4 explicitly suggests sharing); the output head stays separate.
+  No warmup (Eq. 6), per step 06's finding. And the decoder re-runs its
+  whole stack per generated token — step 08's KV-cache is the known fix,
+  deliberately not wired here to keep the new concept isolated.
+
+### Steps 10–12 — notes pending implementation.
 
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by

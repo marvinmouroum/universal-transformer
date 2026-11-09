@@ -8,6 +8,10 @@ Implementation note: the teaching file (step04_multihead.py) uses h separate
 with ONE batched projection and a reshape — mathematically identical, pinned
 by tests/test_step04_parity.py. Scores are scaled by 1/sqrt(d_head), the
 per-head width, exactly as Eq. 1 requires (not by the model width).
+
+Since step 08, forward optionally takes a KV cache: k/v of the incoming
+tokens are appended to the cache before attention, so incremental decoding
+attends to every past token without recomputing it (see src/kv_cache.py).
 """
 
 import torch
@@ -31,11 +35,16 @@ class MultiHeadAttention(nn.Module):
         B, T, _ = t.shape
         return t.view(B, T, self.n_head, self.d_head).transpose(1, 2)
 
-    def forward(self, x):
+    def forward(self, x, cache=None, layer_idx=0):
         B, T, C = x.shape
         q, k, v = self.qkv(x).split(C, dim=2)
         q, k, v = map(self.split_heads, (q, k, v))
-        out, _ = scaled_dot_product_attention(
-            q, k, v, causal_mask(T, x.device))
+        if cache is not None:
+            k, v = cache.update(layer_idx, k, v)
+        # full pass (q covers the whole window): causal mask as always;
+        # cached single-token step: q is the newest token, k/v end in the
+        # present — there IS no future, so no mask exists to apply.
+        mask = causal_mask(k.size(2), x.device) if k.size(2) == T else None
+        out, _ = scaled_dot_product_attention(q, k, v, mask)
         out = out.transpose(1, 2).contiguous().view(B, T, C)  # concat heads
         return self.proj(out)

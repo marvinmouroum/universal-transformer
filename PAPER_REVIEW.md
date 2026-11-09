@@ -29,8 +29,8 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | 3.5 | Positional encodings (Eq. 5) | 04 Multi-head | [#7](https://github.com/marvinmouroum/universal-transformer/pull/7) |
 | 3.1, 3.3 | Block: residuals, LayerNorm, position-wise FFN | 05 Block | [#8](https://github.com/marvinmouroum/universal-transformer/pull/8) |
 | 3.1, 4.x | Full stack, training recipe (Eqs. 6–7, label smoothing) | 06 Mini-GPT | [#9](https://github.com/marvinmouroum/universal-transformer/pull/9) |
-| — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | — |
-| — | (Engineering, not in papers: KV-cache) | 08 KV-cache | — |
+| — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | [#10](https://github.com/marvinmouroum/universal-transformer/pull/10) |
+| — | (Engineering, not in papers: KV-cache) | 08 KV-cache | [#11](https://github.com/marvinmouroum/universal-transformer/pull/11) |
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
 | — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | — |
 | UT §3.1 | Shared weights / parallel-in-time recurrence (UT Eqs. 1–3) | 11 Universal Transformer | — |
@@ -188,7 +188,86 @@ eval = 20×512 val batches, seed 1337):_
   attention window over the whole past is exactly the O(n²) cost step
   08's KV-cache attacks.
 
-### Steps 07–09 — notes pending implementation.
+### Step 07 — BPE tokenizer
+_Scope:_ byte-pair encoding is **not in either paper under review** — it is
+Sennrich et al. 2016 (`arxiv:abs/1508.07909`), the basis of GPT-2's
+tokenizer. This step builds the engineering layer that decides what a
+"token" even is: the paper models consume whatever `src/tokenizer.py`
+hands them.
+
+_Findings after implementation (run `python step07_bpe.py`; 3000 steps,
+eval = 20×512 val batches, seed 1337, vocab 256 = 65 chars + 191 merges):_
+- **The merges read like English.** Learned in 23 s from the raw corpus:
+  `'e '`, `'th'`, `'t '`, `'s '`, `'ou'`, `'er'`, … then multi-char units
+  (`' o'`, `':\n'`). No syllable rules are programmed in — pure pair
+  frequency statistics produce them, which is the Sennrich insight.
+- **Compression at vocab 256 is modest: 1.85 chars/token** — the same
+  block_size 256 attention window now covers ~473 characters (+85% vs the
+  char model) for 890k params (+6% vs step 06's 841k; the bigger vocab
+  grows both the embedding table and the head).
+- **Honest result: a per-character tie.** Token ppl 18.42 normalizes to
+  **char-ppl 4.85** vs step 06's 4.72 (2.913 nats/token ÷ 1.85 = 1.574
+  nats/char vs 1.552). Within init noise (±0.2). BPE at this scale buys
+  *context per window*, not better next-character prediction — the raw
+  cross-entropy comparison across vocabularies (2.913 vs 1.552 "looks
+  worse") would be exactly the misleading number this metric exists to
+  prevent.
+- **Samples keep the dialogue format** (DUKE VINCENTIO, TRANIO, JULIET
+  headers, Q&A structure) and now cover ~740 chars per 400-token sample;
+  verse rhythm is slightly weaker than step 06's — fewer, harder
+  decisions per character at equal training steps.
+- **Structural note:** `src/data.py` gained a tokenizer-agnostic
+  `TokenData` base (split + batching over any pre-encoded id stream);
+  `CharData` is now the character-level special case, unchanged API.
+  `TokenData.batch` also rejects sources shorter than block_size with a
+  clear error instead of torch's cryptic randint failure.
+- **Corpus caching:** `load_text` now caches Tiny Shakespeare under
+  `data/` (gitignored) — one good connection keeps every later run
+  offline-capable. Found the hard way on a boat hotspot.
+- **Deviation (documented):** char-seeded, not byte-seeded BPE — GPT-2's
+  byte-level base alphabet (256) exists so any UTF-8 string encodes;
+  ours raises KeyError outside the training alphabet instead. A teaching
+  simplification, pinned by `test_encode_is_alphabet_bound`.
+
+### Step 08 — KV-cache
+_Scope:_ caching is **engineering, not in either paper** — the papers never
+say generation must recompute. Step 08 attacks the O(n²) in decoding.
+
+_Findings after implementation (run `python step08_kv_cache.py`; untrained
+4×128 model, seed 1337 — correctness and timing are weight-independent):_
+- **The quadratic is real and visible in one number:** 400 tokens cost
+  69,760 token-forwards with full recompute (`sum(min(i, 256))`) vs
+  **400 with the cache — 174× less work**. Producing token n re-runs the
+  stack over all n tokens and throws away every K/V it just computed.
+- **Correctness is exact, with a documented boundary:** same seed ⇒ the
+  cached path samples the *identical* 200 tokens as full recompute
+  (`test_cached_generation_matches_full_within_the_window`). The split
+  point is principled: once the 256-window slides, full recompute
+  renumbers positions 0..255 while the cache keeps each token's original
+  positional embedding — same information, different bookkeeping.
+- **A test-found bug worth naming:** the first draft re-processed the
+  prompt's last token after prefill (positions shifted, duplicate K/V).
+  Parity caught it immediately — prefill's own logits must produce the
+  first sampled token. Also found: eviction must slice to block_size,
+  not drop one row, or multi-token appends overshoot the window.
+- **Wall-clock is honest work, backend-dependent** (400 tokens, block
+  256, PyTorch eager):
+  - **CPU: cache wins everywhere** — 4.8× at 0.8M params, 7.1× at 25M,
+    7.6× at 85M, 9.4× at block 1024 (476→2369 tok/s at 0.8M).
+  - **MPS: cache loses below ~85M params** (0.7× at 0.8M and 25M, 1.2×
+    at 85M) — eager-mode kernel-launch overhead per tiny step dominates
+    until matmuls do. The teaching file prints both backends so nobody
+    reads the MPS row as "the cache is pointless".
+  - Production stacks (CUDA graphs, compiled kernels, batched serving)
+    amortize exactly the overhead that hides the arithmetic win here.
+- **Implementation shape:** `src/multihead.py` gained an optional
+  `(cache, layer_idx)` pair — cached steps need no causal mask because
+  the cache ends in the present; `src/block.py`/`src/gpt.py` pass it
+  through; the no-cache path is byte-identical to step 07 (pinned).
+  `src/kv_cache.py` = `KVCache` + `generate_cached` with the same
+  contract as `GPT.generate`.
+
+### Steps 09–12 — notes pending implementation.
 
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by

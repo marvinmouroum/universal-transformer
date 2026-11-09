@@ -31,7 +31,7 @@ class Block(nn.Module):
             nn.Linear(4 * n_embd, n_embd),
         )
 
-    def forward(self, x):
-        x = x + self.attn(self.ln1(x))
+    def forward(self, x, cache=None, layer_idx=0):
+        x = x + self.attn(self.ln1(x), cache, layer_idx)
         x = x + self.mlp(self.ln2(x))
         return x

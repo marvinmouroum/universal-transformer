@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 08 — KV-Cache · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 250px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 10px; color: #fff; font-size: 12.5px; font-weight: 700; min-width: 46px; }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 140px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 08</div>
+  <h1>The KV-Cache: Generation Without Amnesia</h1>
+  <p class="subtitle">Full-recompute generation throws away every key and value it just computed — then computes them again, n² times. The cache keeps them. Identical tokens, 174× less work — and a wall-clock lesson about where speedups actually live.</p>
+  <div class="meta">
+    Scope <strong>engineering layer — not in either paper under review</strong> ·
+    files <code>step08_kv_cache.py</code> (73 substantive LOC) + <code>src/kv_cache.py</code> + <code>tests/</code>
+    · <span class="badge new">token-identical to full recompute</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> Every <code>generate()</code> so far re-ran the whole stack over the whole context:
+  producing token <em>n</em> costs a forward over <em>n</em> tokens, so 400 tokens cost <strong>69,760
+  token-forwards — the cache needs 400, a 174× arithmetic win</strong>. Correctness is exact: same seed ⇒ the
+  cached path samples the identical tokens as full recompute (until the window slides, where the two
+  bookkeep positions differently — documented, not hidden). The honest complication: wall-clock depends on
+  the backend. On <strong>CPU the cache wins everywhere</strong> (4.8–9.4×); on <strong>MPS eager it loses
+  below ~85M params</strong> because per-step kernel-launch overhead dominates tiny matmuls — measured,
+  printed by the teaching file, and exactly the overhead production stacks (CUDA graphs, compiled kernels)
+  amortize away.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 07</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 07 · BPE</th><th>Step 08 · KV-cache</th></tr>
+    <tr><td>Per-step work</td><td>full forward over the whole window</td><td><span class="badge new">new</span> one token through the stack; K/V of the past are kept</td></tr>
+    <tr><td>Total generation cost</td><td>Σ min(i, 256) ≈ n²/2 token-forwards</td><td><span class="badge new">new</span> n token-forwards + one prefill</td></tr>
+    <tr><td>Causal mask in decoding</td><td>recomputed every step</td><td><span class="badge new">new</span> unnecessary on cached steps — the cache ends in the present</td></tr>
+    <tr><td>Model code</td><td colspan="2">unchanged math — <code>MultiHeadAttention</code> gained an optional cache hook, the no-cache path is pinned byte-identical</td></tr>
+    <tr><td>Teaching run</td><td>~15 min training</td><td>seconds — an untrained model proves correctness and timing all the same</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>The mechanism: prefill once, then one token at a time</h2>
+<section class="card">
+  <div class="mermaid">
+flowchart TB
+    subgraph FULL["full recompute (steps 02–07)"]
+        direction TB
+        W1["window 1..n tokens"] --> S1["4 layers over ALL n tokens"] --> D1["draw 1 token"] --> W1
+    end
+    subgraph CACHE["kv-cached (this step)"]
+        direction TB
+        P["prefill: prompt once<br/>every layer keeps its K/V"] --> Q["per step: 1 new token<br/>its query attends cached K/V"] --> A["append sampled token"] --> Q
+    end
+  </div>
+  <div class="eq">work(full) = Σᵢ min(i, 256) = 69,760&nbsp;&nbsp;·&nbsp;&nbsp;work(cached) = 400&nbsp;&nbsp;→&nbsp;&nbsp;174×</div>
+  <div class="grid2">
+    <div>
+      <h3>Why cached steps need no mask</h3>
+      <ul class="obs">
+        <li>During prefill the prompt attends causally among itself — same masked attention as always.</li>
+        <li>On every later step the query is the <em>newest</em> token and the cache ends in the present:
+          there <em>is</em> no future to hide. Causality by construction instead of by mask.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Where the two paths honestly part ways</h3>
+      <ul class="obs">
+        <li>Identical until token 257. Then full recompute renumbers the sliding window 0..255, while the
+          cache keeps each survivor's original positional embedding — same content, different bookkeeping.</li>
+        <li>When full, the cache evicts its oldest row: the token has fallen out of the window either way.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>Correctness first: identical tokens</h2>
+<section class="card">
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>200 tokens, same seed, cached vs full recompute</td><td><span class="pill good">token-identical</span></td></tr>
+    <tr><td>one cached step vs full forward's last-position logits</td><td><span class="pill good">equal to 1e-5</span> (<code>test_cached_step_equals_full_forward</code>)</td></tr>
+    <tr><td>no-cache forward after the cache hook landed</td><td><span class="pill good">byte-identical</span> (regression-pinned)</td></tr>
+    <tr><td>tests overall</td><td><span class="pill good">75/75 passed</span></td></tr>
+  </table>
+  <div class="card honest" style="margin-top:14px">
+    <strong>Two bugs the tests caught before they could ship.</strong> (1) The first draft re-processed the
+    prompt's last token after prefill — duplicate K/V, every position shifted by one. Parity failed on the
+    very first sampled token. Fix: prefill's own logits already <em>are</em> step one. (2) Eviction dropped
+    exactly one row; a multi-token append overshot the window to length 257. Fix: slice down to block_size.
+  </div>
+</section>
+
+<h2><span class="num">4</span>Speed: arithmetic says 174×, wall-clock says "depends"</h2>
+<section class="card">
+  <p>The teaching file's own output (4×128 model = 0.8M params, block 256, 400 tokens, PyTorch eager):</p>
+  <pre><code>token-forwards for 400 tokens: full recompute 69,760 vs cached 400
+--- mps ---
+full recompute: 400 tokens in  1.15s  ->    347 tok/s
+kv-cached      : 400 tokens in  1.60s  ->    250 tok/s
+--- cpu ---
+full recompute: 400 tokens in  0.84s  ->    476 tok/s
+kv-cached      : 400 tokens in  0.17s  ->   2369 tok/s</code></pre>
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">CPU · 0.8M params</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:51%">4.8×</div></div></div>
+    <div class="bar-row"><div class="bar-label">CPU · 25M params</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:76%">7.1×</div></div></div>
+    <div class="bar-row"><div class="bar-label">CPU · 85M params</div><div class="bar-track"><div class="bar-fill f-multi" style="width:81%">7.6×</div></div></div>
+    <div class="bar-row"><div class="bar-label">CPU · 85M, block 1024</div><div class="bar-track"><div class="bar-fill f-block" style="width:100%">9.4×</div></div></div>
+    <div class="bar-row"><div class="bar-label">MPS · 0.8M / 25M</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:7%; min-width:60px">0.7×</div></div></div>
+    <div class="bar-row"><div class="bar-label">MPS · 85M</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:13%; min-width:60px">1.2×</div></div></div>
+  </div>
+  <ul class="obs">
+    <li><strong>The arithmetic win (174×) is backend-independent</strong> — it counts the work the model
+      no longer does. Wall-clock is not: every eager-mode step pays dozens of kernel launches whether it
+      processes 1 token or 256, so small-model MPS runs are dominated by launch overhead and the cache's
+      better utilization of batched matmuls wins for <em>full recompute</em>.</li>
+    <li><strong>On CPU there is no such tax</strong> — the cache wins at every size, and the gap widens
+      with model size and context (7.6× → 9.4× going 256 → 1024 block), exactly as Σmin(i,·) predicts.</li>
+    <li><strong>Production stacks amortize precisely the MPS tax</strong>: CUDA graphs, torch.compile and
+      batched serving collapse per-step launch overhead, which is why the KV-cache is not an optimization
+      there but the difference between usable and unusable inference.</li>
+    <li><strong>Honest reading of the MPS rows:</strong> "the cache is pointless" is the wrong takeaway;
+      "eager-mode overhead hides arithmetic wins at toy scale" is the right one — and it was measured,
+      not assumed.</li>
+  </ul>
+</section>
+
+<h2><span class="num">5</span>What we tested</h2>
+<section class="card">
+  <h3>Property tests — <code>pytest tests/</code> · 75/75 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_cache_appends_and_returns_full_kv</code></td><td>update() appends per layer, old entries untouched</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cache_evicts_oldest_when_window_slides</code></td><td>length capped at block_size even for multi-token appends</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cached_step_equals_full_forward</code></td><td><strong>core:</strong> one cached step ≡ full forward's next-token logits</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cached_generation_matches_full_within_the_window</code></td><td>same seed ⇒ identical sampled tokens while no eviction</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_cached_generation_handles_prompts_and_sliding</code></td><td>long prompt + generation past block_size runs, prompt intact</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_all_layers_are_cached_independently</code></td><td>per-layer K/V, not shared</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_cached_generate_equals_library_cached_generate</code></td><td><strong>parity:</strong> teaching ≡ library, exact token equality</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_plain_forward_contract_unchanged_with_cache_modules_imported</code></td><td>no-cache path byte-identical after the hook</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <p class="note">Prior suites (data, attention, multihead, positional, block, gpt, tokenizer, parity) all still green.</p>
+</section>
+
+<h2><span class="num">6</span>Deviations and boundaries, stated up front</h2>
+<section class="card">
+  <table>
+    <tr><th>Item</th><th>Choice</th><th>Why</th></tr>
+    <tr><td>Position bookkeeping past the window</td><td><span class="badge warn">divergence</span> cache keeps original embeddings; full recompute renumbers</td><td>same information, different convention — parity is pinned up to the split point, divergence documented instead of hidden</td></tr>
+    <tr><td>Untrained model in the teaching run</td><td>no training this step</td><td>cache correctness and timing are weight-independent; the file runs in seconds instead of 15 minutes</td></tr>
+    <tr><td>Sampling knobs in teaching copy</td><td>temperature 1.0 / no top-k in <code>generate_cached</code></td><td>the lesson is the cache, not the sampler; the library version keeps the full <code>GPT.generate</code> contract</td></tr>
+    <tr><td>Memory note</td><td>cache stores K/V for all layers</td><td>at 4×128×256 that is ~33K floats per layer pair — the price of speed; production stacks manage this explicitly (paged caches etc.)</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">7</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step08_kv_cache.py    # equivalence + both-backend benchmark, ~10 s
+python -m pytest tests/ -v   # 75 tests, ~1 s</code></pre>
+  <p class="note">Review checklist from the workflow: does prefill fill the cache with the masked path and
+  every cached step skip the mask (and is that justified)? Does the first sampled token come from prefill's
+  logits, not from a re-processed prompt token? Is the no-cache path unchanged? Is the sliding-window
+  divergence from full recompute documented, not silent?</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 08 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 09 — encoder–decoder: bidirectional attention, cross-attention, and padding masks.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

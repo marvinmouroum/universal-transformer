@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 07 — BPE Tokenizer · Universal Transformer from scratch</title>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .bars { margin: 14px 0 4px; }
+  .bar-row { display: flex; align-items: center; margin: 10px 0; gap: 12px; }
+  .bar-label { width: 250px; font-size: 13.5px; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: #edeff4; border-radius: 6px; height: 26px; position: relative; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 10px; color: #fff; font-size: 12.5px; font-weight: 700; min-width: 46px; }
+  .f-uniform { background: #94a3b8; } .f-bigram { background: #94a3b8; }
+  .f-multi { background: #4f46e5; } .f-block { background: var(--accent); }
+  .f-gpt { background: var(--green); } .f-bpe { background: #0ea5e9; }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; letter-spacing: .01em; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .bar-label { width: 140px; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .sample { border-left: 3px solid var(--border); margin: 10px 0; padding: 6px 14px; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; white-space: pre-wrap; color: var(--ink); background: #fafafc; border-radius: 0 8px 8px 0; }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 07</div>
+  <h1>BPE: Where Tokens Really Come From</h1>
+  <p class="subtitle">Six steps treated the vocabulary as given. This step learns it: byte-pair encoding discovers its own tokens from pair statistics — and the honest comparison to the char model needs a new metric.</p>
+  <div class="meta">
+    Paper <strong>Sennrich et al. 2016</strong> (not in either paper under review — engineering layer) ·
+    files <code>step07_bpe.py</code> (98 substantive LOC) + <code>src/tokenizer.py</code> + <code>src/data.py</code> + <code>tests/</code>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> Byte-pair encoding (Sennrich 2016, the seed of GPT-2's tokenizer) starts from single
+  characters and repeatedly rewrites the most frequent adjacent pair into a fresh id — 191 merges turn a 65-char
+  alphabet into a 256-token vocab in 23 seconds, and the learned merges read like English: <code>'e '</code>,
+  <code>'th'</code>, <code>'t '</code>, <code>'ou'</code>, <code>'er'</code>. The compressed stream means the same
+  block_size-256 attention window now covers <strong>~473 characters instead of 256 (+85%)</strong>. The honest
+  headline, though: per-character perplexity is a <strong>tie (4.85 vs 4.72)</strong> — BPE at this scale buys
+  context per window, not better prediction, and comparing raw per-token losses across vocabularies (18.42 vs 4.72!)
+  would be exactly the trap this step teaches you to avoid.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 06</h2>
+<section class="card">
+  <table>
+    <tr><th>Aspect</th><th>Step 06 · Mini-GPT</th><th>Step 07 · BPE</th></tr>
+    <tr><td>Vocabulary</td><td>65 chars, fixed by the corpus</td><td><span class="badge new">new</span> learned: 65 base chars + 191 merge rules = 256 tokens</td></tr>
+    <tr><td>Text encoding</td><td>1 char = 1 token</td><td><span class="badge new">new</span> ~1.85 chars per token (greedy pair merging)</td></tr>
+    <tr><td>Context per window</td><td>256 chars</td><td><span class="badge new">new</span> ~473 chars at the same block_size 256</td></tr>
+    <tr><td>Model</td><td colspan="2">unchanged — the step-06 library <code>src/gpt.py</code>, plugged into different ids</td></tr>
+    <tr><td>Data pipeline</td><td><code>CharData</code> only</td><td><span class="badge new">new</span> tokenizer-agnostic <code>TokenData</code> base in <code>src/data.py</code></td></tr>
+    <tr><td>val ppl</td><td>4.72 (per char by construction)</td><td>18.42 per token = <strong>4.85 per char</strong></td></tr>
+    <tr><td>Parameters</td><td>841,281</td><td>890,368 (+6%: vocab 256 grows embedding table + head)</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">2</span>The mechanism: statistics find morphology</h2>
+<section class="card">
+  <div class="eq">…replace the <em>most frequent adjacent pair</em> with a fresh id&nbsp;·&nbsp;repeat until vocab is full</div>
+  <div class="mermaid">
+flowchart LR
+    T["'the theatre'\n(65-char ids)"] --> M1["count all adjacent pairs\n'e ' most frequent"] --> R1["rewrite: 'e ' → id 65"]
+    R1 --> M2["count again\n'th' most frequent"] --> R2["rewrite: 'th' → id 66"]
+    R2 --> M3["… 191 times …"] --> V["vocab 256:\nchars + learned units"]
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>What the first merges were</h3>
+      <ul class="obs">
+        <li><code>'e '</code>, <code>'th'</code>, <code>'t '</code>, <code>'s '</code>, <code>'d '</code>,
+          <code>', '</code>, <code>'ou'</code>, <code>'er'</code>, <code>'in'</code> — English letter
+          frequencies plus the trailing space of every short word.</li>
+        <li>By merge ~12 the tokenizer has <code>':\n'</code> — the speaker-header separator. Nobody
+          programmed morphology or dialogue format; pair counts alone surface both.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Why order matters</h3>
+      <ul class="obs">
+        <li>Encoding replays the merges <em>in learned order</em>: <code>'th'</code> before <code>'e'</code>
+          builds <code>'the'</code> as one unit; reversing them wouldn't. <code>test_teaching_bpe_equals_
+          library_bpe</code> pins exact merge-list equality.</li>
+        <li>Decode is then trivial: every id maps back to the exact string it was built from — round-trip
+          is lossless on the training alphabet.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<h2><span class="num">3</span>The metric trap this step exists to teach</h2>
+<section class="card">
+  <table>
+    <tr><th>Quantity</th><th class="num">char model (step 06)</th><th class="num">BPE model (step 07)</th><th>Reading</th></tr>
+    <tr><td>val loss (nats per <em>token</em>)</td><td class="num">1.552</td><td class="num">2.913</td><td><span class="pill bad">looks 2× worse</span> — and is meaningless</td></tr>
+    <tr><td>chars per token</td><td class="num">1.00</td><td class="num">1.85</td><td>the conversion factor</td></tr>
+    <tr><td><strong>val loss (nats per <em>char</em>)</strong></td><td class="num"><strong>1.552</strong></td><td class="num"><strong>1.574</strong></td><td><span class="pill mid">a tie</span> (within init noise ±0.2)</td></tr>
+    <tr><td>perplexity per char</td><td class="num"><strong>4.72</strong></td><td class="num"><strong>4.85</strong></td><td>exp of the row above</td></tr>
+    <tr><td>chars of context per window</td><td class="num">256</td><td class="num"><strong>~473</strong></td><td><span class="pill good">+85% — the real win</span></td></tr>
+  </table>
+  <ul class="obs">
+    <li><strong>Per-token loss is not comparable across vocabularies.</strong> 2.913 nats over 256 options
+      vs 1.552 nats over 65 options — the BPE model makes fewer, harder decisions. Normalizing by
+      chars/token (equivalently: bits per character) restores the comparison. This is why serious LM
+      papers report bits-per-byte or per-character metrics alongside per-token loss.</li>
+    <li><strong>What BPE bought here:</strong> ~85% more characters per attention window at +6% params —
+      the direction that scales. What it did not buy: better per-character prediction at equal steps.</li>
+    <li><strong>Why subword wins in production:</strong> at GPT-2 scale (50k merges over byte-level base),
+      compression reaches ~4 chars/token and rare words become reusable units instead of 8-step
+      per-character chains. At 191 merges on 1.1M chars we sit at the start of that curve.</li>
+  </ul>
+</section>
+
+<h2><span class="num">4</span>Where this sits in the journey</h2>
+<section class="card">
+  <div class="bars">
+    <div class="bar-row"><div class="bar-label">Uniform guessing (reference)</div><div class="bar-track"><div class="bar-fill f-uniform" style="width:100%">65</div></div></div>
+    <div class="bar-row"><div class="bar-label">Bigram baseline (step 02)</div><div class="bar-track"><div class="bar-fill f-bigram" style="width:18.2%">11.8</div></div></div>
+    <div class="bar-row"><div class="bar-label">Multi-head + position (step 04)</div><div class="bar-track"><div class="bar-fill f-multi" style="width:14.1%">9.19</div></div></div>
+    <div class="bar-row"><div class="bar-label">2 blocks, pre-LN (step 05)</div><div class="bar-track"><div class="bar-fill f-block" style="width:11.6%">7.52</div></div></div>
+    <div class="bar-row"><div class="bar-label">Mini-GPT (step 06)</div><div class="bar-track"><div class="bar-fill f-gpt" style="width:7.3%">4.72</div></div></div>
+    <div class="bar-row"><div class="bar-label">Mini-GPT on BPE (this step, char-normalized)</div><div class="bar-track"><div class="bar-fill f-bpe" style="width:7.5%">4.85</div></div></div>
+  </div>
+  <p class="note">Both step-07 numbers are per-character, so the bar row is comparable to all previous rows —
+  the per-token ppl 18.42 belongs to a different (256-way) scale and is deliberately not charted.</p>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <h3>Property tests — <code>pytest tests/</code> · 66/66 passed</h3>
+  <table>
+    <tr><th>Test (new in this step)</th><th>Property it pins down</th><th>Result</th></tr>
+    <tr><td><code>test_roundtrip_on_the_training_text</code></td><td>decode(encode(text)) == text — lossless</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_first_merge_is_the_most_frequent_char_pair</code></td><td>greedy claim: merge #1 = argmax pair count</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_every_merged_id_decodes_to_the_pair_it_built</code></td><td>the itos tree is consistent — decode is a lookup</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_merge_is_non_overlapping_left_to_right</code></td><td>"aaa" merges once, not twice</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_more_merges_never_lengthen_the_training_encoding</code></td><td>more merges compress the training text monotonically</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_training_is_deterministic</code></td><td>same text → same merge list (tie order pinned)</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_encode_is_alphabet_bound</code></td><td>char-seeded BPE raises KeyError on unseen chars (documented deviation vs GPT-2's byte-level)</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_vocabulary_demand_beyond_the_text_stops_early_not_kaboom</code></td><td>degenerate tiny texts stop training gracefully (a test-found bug)</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_teaching_bpe_equals_library_bpe</code></td><td><strong>parity:</strong> identical merge lists, identical encodings</td><td><span class="pill good">passed</span></td></tr>
+    <tr><td><code>test_token_data_*</code>, <code>test_batch_rejects_…</code>, <code>test_load_text_prefers_the_cache</code></td><td>new TokenData base batches any ids; clear error under block_size; cache-first corpus</td><td><span class="pill good">passed</span></td></tr>
+  </table>
+  <p class="note">All prior suites (data, attention, multihead, positional, block, gpt, parity) still green — the
+  CharData refactor kept its API byte-for-byte.</p>
+  <h3>Teaching-file run (real output, MPS, seed 1337)</h3>
+  <pre><code>corpus 1,115,394 chars | alphabet 65 | vocab 256 | ref: step06 char-level ppl 4.72
+learned 191 merges in 23s | first: ['e ', 'th', 't ', 's ', 'd ', ', ', 'ou', 'er', 'in', 'y ', 'an', ':\n']
+compression 1.85 chars/token -> block 256 covers ~473 chars of context (char model: 256)
+mini-gpt on BPE tokens     val loss 2.913 (token ppl 18.42)  chars/token 1.85  char-ppl 4.85  params 890,368</code></pre>
+  <h3>Sample (T=0.8, top-k 50, 400 tokens ≈ 740 chars — excerpt)</h3>
+  <div class="sample">I need prevent to shall answer member.
+
+YORK:
+What could you were too?
+
+TRANIO:
+Not to thee: but I will not be a news?
+
+DUKE VINCENTIO:
+Grumio, you good?
+
+JULIET:
+A very business to-morrow am fair.
+Who is the life or brother's sworn my bosom!
+…</div>
+  <div class="card honest">
+    <strong>Reading the sample honestly.</strong> Speaker headers and dialogue turn-taking survive the
+    vocabulary change — the model clearly still recognizes the format through its new tokens. Sentence-internal
+    grammar is no better than step 06's ("A very business to-morrow am fair"), matching the tie in
+    char-perplexity. The expected subword advantage — fewer per-character decisions compounding into longer
+    coherent spans — needs the compression that only comes with much larger merge tables.
+  </div>
+</section>
+
+<h2><span class="num">6</span>Deviations and scars, stated up front</h2>
+<section class="card">
+  <table>
+    <tr><th>Item</th><th>Choice</th><th>Why</th></tr>
+    <tr><td>Char-seeded, not byte-seeded BPE</td><td><span class="badge warn">deviation</span> base alphabet = corpus chars (65)</td><td>GPT-2's byte-level base (256) exists so any UTF-8 encodes; ours raises KeyError outside the training alphabet — teaching simplification, pinned by <code>test_encode_is_alphabet_bound</code></td></tr>
+    <tr><td>Vocab 256 (not 50,257)</td><td>191 merges</td><td>laptop scale; big enough to show the mechanism and the metric trap, small enough to train in minutes</td></tr>
+    <tr><td>Corpus cache</td><td><span class="badge new">new</span> <code>data/</code> (gitignored)</td><td>one successful download keeps every later run offline-capable — added after a failed training run on a boat hotspot fed the model a 5.2k-char fallback corpus</td></tr>
+    <tr><td>TokenData.batch guard</td><td><span class="badge new">new</span> clear ValueError</td><td>the fallback run crashed with torch's cryptic randint error; the library now names the actual problem</td></tr>
+  </table>
+</section>
+
+<h2><span class="num">7</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python step07_bpe.py        # BPE training (~25 s) + GPT training (~15 min on MPS)
+python -m pytest tests/ -v  # 66 tests, ~1 s</code></pre>
+  <p class="note">Review checklist from the workflow: does the teaching file inline the BPE concept (train,
+  encode, decode) and import everything else from the library? Do the merges replay in learned order at encode
+  time? Is the per-char normalization applied before any comparison to step 06? Is the byte-level deviation
+  documented rather than silent?</p>
+</section>
+
+<div class="footer-nav">
+  Universal Transformer — from scratch · Step 07 report ·
+  <a href="https://github.com/marvinmouroum/universal-transformer">repo</a>
+  · next: step 08 — KV-cache: why generation is O(n²) and how caching K/V fixes it.
+</div>
+
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral', flowchart: { htmlLabels: true } });
+</script>
+</body>
+</html>

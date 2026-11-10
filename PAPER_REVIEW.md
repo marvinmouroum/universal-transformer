@@ -322,12 +322,51 @@ not run-to-run deterministic, the band is "task solved"):_
   whole stack per generated token — step 08's KV-cache is the known fix,
   deliberately not wired here to keep the new concept isolated.
 
-### Steps 10–12 — notes pending implementation.
-
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by
 either paper in this review. This step compares them honestly as a separate
 engineering excursion.
+
+_Findings after implementation (run `python step10_modern.py`; Tiny
+Shakespeare, both arms 4 layers × 4 heads × 128 emb, block 256, 3000 AdamW
+steps, seed 1337, char-level, ~8 min on mps for both runs):_
+- **Honest result: a tie at laptop scale.** Classic 2017 re-run val loss
+  **1.531 (ppl 4.62, 841,281 params)** — reproducing step 06's 4.72/4.63
+  band. Modern (RoPE + RMSNorm + SwiGLU) val loss **1.554 (ppl 4.73,
+  804,289 params)** — *worse by 0.11 ppl (2.4%)*. Neither stack wins
+  meaningfully at 0.8M params, 256-token char-level context. That is the
+  finding, not a failure: all three swaps buy efficiency and length
+  behavior that matters at production scale (RMSNorm is cheaper, RoPE
+  decays with learned relative distance and extrapolates past the trained
+  block, SwiGLU trains stably in big nets) — none of it is on the critical
+  path at this size, and the 4.4% fewer params (no position table) didn't
+  cost anything either.
+- **Position moved from the embedding into the attention.** Classic adds a
+  learned position vector to each token (step 04/06); the modern arm has
+  *no* positional embedding module at all — `RoPE` rotates each head's Q/K
+  by an angle growing with the position index, so a score q_m·k_n depends
+  only on the offset m−n. Pinned by test: shifting both positions by the
+  same amount leaves the score unchanged (translation equivariance), and
+  position 0 is the identity rotation.
+- **RMSNorm = LayerNorm minus mean-centering.** One line
+  (`x/RMS(x) · g`), no bias, half the statistics — pinned to the manual
+  formula, scale-invariant like LayerNorm.
+- **SwiGLU = gated FFN, param-matched.** Three matrices
+  `(silu(xW_gate) ⊙ xW_up)W_down`; at inner width 8/3× the parameter count
+  matches the classic 4× FFN (3·n·(8/3)n = 2·n·4n = 2n²), pinned within
+  rounding + the two classic biases. The gate test proves the point of
+  gating: zero the gate projection and the whole MLP output collapses to
+  exactly 0 — the value path never reaches `down` unsupervised.
+- **Implementation shape:** three composable modules (`src/rope.py`,
+  `src/rmsnorm.py`, `src/swiglu.py`) + thin assembly
+  (`src/modern_gpt.py`); classic `Block`/`GPT` untouched (steps 05–09 and
+  their tests byte-identical). Teaching file inlines the modern stack and
+  imports the classic arm from `src.gpt` — the A/B is one script, one
+  seed, one dataset. Parity test pins teaching copy ≡ library copy.
+  LOC exception (~150) documented here and in the PR, like step 09:
+  three ideas plus a fair race in one file.
+
+### Steps 11–12 — notes pending implementation.
 
 ### Step 11 — Universal Transformers, shared weights
 _Paper says (UT §3.1):_ instead of one distinct weight set per layer, apply

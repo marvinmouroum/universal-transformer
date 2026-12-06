@@ -32,7 +32,7 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | — | (Not in the papers: byte-pair encoding, see Sennrich 2016) | 07 BPE | [#10](https://github.com/marvinmouroum/universal-transformer/pull/10) |
 | — | (Engineering, not in papers: KV-cache) | 08 KV-cache | [#11](https://github.com/marvinmouroum/universal-transformer/pull/11) |
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
-| — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | — |
+| — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | [#13](https://github.com/marvinmouroum/universal-transformer/pull/13) |
 | UT §3.1 | Shared weights / parallel-in-time recurrence (UT Eqs. 1–3) | 11 Universal Transformer | — |
 | UT §3.2 | Adaptive Computation Time (UT Eqs. 4–6) | 12 ACT | — |
 | UT §4 | Universality argument, length generalization | 12 ACT experiment | — |
@@ -322,12 +322,65 @@ not run-to-run deterministic, the band is "task solved"):_
   whole stack per generated token — step 08's KV-cache is the known fix,
   deliberately not wired here to keep the new concept isolated.
 
-### Steps 10–12 — notes pending implementation.
-
 ### Step 10 — Modern architecture variants
 _Scope:_ RoPE, RMSNorm and SwiGLU are later design choices, not claims made by
 either paper in this review. This step compares them honestly as a separate
 engineering excursion.
+
+_Findings after implementation (run `python step10_modern.py`; Tiny
+Shakespeare, both arms 4 layers × 4 heads × 128 emb, block 256, batch 64,
+3000 AdamW steps, seed 1337, char-level, one run per arm on mps):_
+- **Honest result: one run per arm, 0.11 ppl apart, no error bar.** Classic
+  2017 val loss **1.531 (ppl 4.62, 841,281 params)**; modern (RoPE + RMSNorm
+  + SwiGLU) val loss **1.554 (ppl 4.73, 804,289 params)** — modern 2.4%
+  behind. That gap does not rank the two stacks: the classic arm alone scored
+  **4.72** in step 06 with the same configuration and seed, so two runs of
+  the *same* model differ by as much as the two arms do here. Several seeds
+  per arm were not run; speed, memory and longer contexts were not measured.
+  What the run does show: the modern stack trains and lands within 2.4% of
+  the classic perplexity with 4.4% fewer parameters.
+- **Same seed is not the same batches.** Batching (`randint` on the device)
+  and dropout both draw from the device generator, and the two architectures
+  draw different numbers of dropout values — the two arms see different
+  batch sequences from the second step on (checked over 20 steps on mps and
+  cpu; with dropout off the sequences are identical). Data order is
+  therefore an uncontrolled part of the comparison; a dedicated generator
+  for batching would fix it.
+- **Where the 36,992-parameter gap comes from:** all three swaps make the
+  modern model smaller — no position table (−32,768), FFN 768 smaller per
+  block after `int()` rounding of 8/3 and no biases (−3,072), norms without
+  bias (−1,152).
+- **Position moved from the embedding into the attention.** Classic adds a
+  learned position vector to each token (step 04/06); the modern arm has
+  *no* positional embedding module at all — `RoPE` rotates each head's Q/K
+  by an angle growing with the position index, so a score q_m·k_n depends
+  only on the offset m−n. Pinned by test: shifting both positions by the
+  same amount leaves the score unchanged (translation equivariance), and
+  position 0 is the identity rotation. **This does not extend the context:**
+  the cos/sin table is sized to `block_size`, so the modern model fails at
+  257 tokens exactly like the classic one. Running RoPE past its trained
+  length needs angle-scaling methods (position interpolation, NTK-style
+  scaling) and usually fine-tuning — literature, not implemented here.
+- **RMSNorm = LayerNorm minus mean-centering.** One line
+  (`x/RMS(x) · g`), no bias, half the statistics — pinned to the manual
+  formula, scale-invariant like LayerNorm.
+- **SwiGLU = gated FFN, param-matched.** Three matrices
+  `(silu(xW_gate) ⊙ xW_up)W_down`; at inner width 8/3× the parameter count
+  comes within 1% of the classic 4× FFN (3·n·(8/3)n ≈ 2·n·4n = 2n²),
+  pinned in `tests/test_swiglu.py`. The gate test proves the point of
+  gating: zero the gate projection and the whole MLP output collapses to
+  exactly 0 — the value path is blocked, not scaled.
+- **Implementation shape:** three composable modules (`src/rope.py`,
+  `src/rmsnorm.py`, `src/swiglu.py`) + thin assembly
+  (`src/modern_gpt.py`); classic `Block`/`GPT` untouched (steps 05–09 and
+  their tests byte-identical). Teaching file inlines the modern stack and
+  imports the classic arm from `src.gpt` — the A/B is one script, one
+  seed, one dataset. Parity test pins teaching copy ≡ library copy.
+  `step10_modern.py` is 102 substantive lines (151 with docstring, comments
+  and blanks) — two over the 100-line budget; the same count puts step 09
+  at 122.
+
+### Steps 11–12 — notes pending implementation.
 
 ### Step 11 — Universal Transformers, shared weights
 _Paper says (UT §3.1):_ instead of one distinct weight set per layer, apply

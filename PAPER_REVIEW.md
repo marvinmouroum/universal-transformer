@@ -397,33 +397,44 @@ vector across all positions. The no-step arm omits `Eₜ`; it still has learned
 token positions. This is fixed-depth Tiny Shakespeare, not the paper's
 encoder–decoder or a reproduction of LAMBADA. No ACT or universality test.
 
-_Design and checks:_ the classic baseline has four independent blocks at
-the same width and context, not the same parameter count. The two encoded
-arms each allocate 8 × 128 depth parameters; the four-call arm never reads
-rows 5–8 (zero task gradient there; AdamW can still decay the weights).
-Parameter counts match, not active depth vectors or compute. Reuse starts
-with one block object, not copies initialized alike. Tests pin call count,
-row use and gradients, causal prefix invariance, no-signal parity with a
-tied GPT, and teaching/library logit and gradient parity. Separate CPU batch
-generators are re-created for each arm: same training index stream per seed,
-same validation stream for all arms and seeds. The training-path test checks
-every sampled input and target while the four- and eight-call models consume
-different amounts of dropout RNG.
+_Design and checks:_ at width 128, classic-4 and the four-pass shared arms
+match depth, not parameter count. Classic-1 exactly matches the narrow
+no-step arm's count. The narrow encoded arms each allocate 8 × 128 depth
+parameters; the four-pass arm never reads rows 5–8 (zero task gradient there;
+AdamW may still decay the weights). At width 248 and eight heads, the wide
+arms nearly match classic-4's parameter count. The wide sweep changes only
+pass count (1, 2, 4, 8), without depth vectors; a fifth wide arm adds depth
+vectors at eight passes. One wide pass without depth vectors is a one-block
+GPT. Reuse starts with one block object, not copies initialized alike.
+Tests pin fixed parameter counts across depths, block reuse, row gradients,
+causality, one-pass GPT equivalence, and teaching/library parity. The actual
+training path is tested with recorded batches: separate CPU generators pair
+training windows within each seed and validation windows across all arms and
+seeds, regardless of how much dropout RNG the models consume.
 
-_Findings:_ on char Tiny Shakespeare (600 AdamW updates per arm and seed,
-batch 8, context 256, seeds 1337–1339), mean validation perplexity ± sample
-SD was **10.266 ± 0.131** (classic, 841,281 params), **11.590 ± 0.077**
-(shared 4 + step, 248,641), **11.075 ± 0.317** (shared 8 + step, 248,641),
-and **11.196 ± 0.177** (shared 4 without step, 247,617). In these runs
-eight encoded calls improved on four encoded calls, at ~1.9× runtime;
-omitting depth vectors also improved the four-call run at each seed.
-Classic scored lowest at every seed, but was not parameter-matched to the
-shared models. The eight-call encoded/no-step four-call comparison changed
-order across seeds. These are short, equal-update runs with one recipe, not
-an equal-compute benchmark or a general ranking. The pilot took 3.48 s and
-the main run 193.09 s on Apple M4 / PyTorch 2.14.1 (MPS); exact per-seed
-losses, perplexities, timings, and commands are in the
-[Step 11 report](reports/step11-universal.html).
+_Findings:_ one run on char Tiny Shakespeare covered every arm at 600 AdamW
+updates per seed (batch 8, context 256, seeds 1337–1339; 1/40 of the training
+characters processed per arm in Steps 06/10). Mean validation perplexity ±
+sample SD, by comparison:
+
+- **Narrow:** classic-4 **10.266 ± 0.131** (841,281 params); classic-1
+  **11.882 ± 0.065** (247,617); shared-4+step **11.590 ± 0.078** (248,641);
+  shared-8+step **11.075 ± 0.317** (248,641); shared-4 without depth vectors
+  **11.195 ± 0.177** (247,617). Classic-4 beat every narrow shared arm at
+  each seed. At the exact same parameter count, shared-4 beat classic-1
+  at each seed but took longer.
+- **Wide:** with 836,817 params, one, two, four and eight unencoded passes
+  gave **9.956 ± 0.354**, **10.052 ± 0.203**, **9.321 ± 0.073**, and
+  **8.845 ± 0.107** respectively. Four beat both one and two, and eight
+  beat four, at every seed; one versus two changed order. Eight encoded
+  passes gave **9.052 ± 0.020** (838,801 params), behind wide-8 without
+  encoding at every seed. All three four- and eight-pass wide arms scored
+  below classic-4 at every seed, but took longer.
+
+These are short equal-update, equal-token runs, not an equal-compute benchmark
+or a general ranking. The full command took 24 min 19.94 s on Apple M4 /
+PyTorch 2.14.1 (MPS). Exact per-seed losses, perplexities, timings and
+commands are in the [Step 11 report](reports/step11-universal.html).
 
 ### Step 12 — Adaptive computation and universality
 _Paper says (UT v3 §4 and Appendix B):_ the reduction to a Neural GPU relies

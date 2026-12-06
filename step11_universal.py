@@ -6,6 +6,7 @@ The learned depth vector is added before every call to the shared block.
 
 import argparse
 import math
+from functools import partial
 from time import perf_counter
 
 import torch
@@ -46,12 +47,17 @@ class UniversalGPT(nn.Module):
 
 
 def arms(vocab_size):
-    config = (N_HEAD, N_EMBD, BLOCK_SIZE, DROPOUT)
+    narrow = (N_HEAD, N_EMBD, BLOCK_SIZE, DROPOUT)
+    wide = (8, 248, BLOCK_SIZE, DROPOUT)
     return [
-        ("classic-4", lambda: GPT(vocab_size, 4, *config)),
-        ("shared-4+step", lambda: UniversalGPT(vocab_size, 4, *config)),
-        ("shared-8+step", lambda: UniversalGPT(vocab_size, 8, *config)),
-        ("shared-4", lambda: UniversalGPT(vocab_size, 4, *config, step_encoding=False)),
+        ("classic-4", partial(GPT, vocab_size, 4, *narrow)),
+        ("classic-1", partial(GPT, vocab_size, 1, *narrow)),
+        ("shared-4+step", partial(UniversalGPT, vocab_size, 4, *narrow)),
+        ("shared-8+step", partial(UniversalGPT, vocab_size, 8, *narrow)),
+        ("shared-4", partial(UniversalGPT, vocab_size, 4, *narrow, step_encoding=False)),
+        *((f"wide-{t}", partial(UniversalGPT, vocab_size, t, *wide, step_encoding=False))
+          for t in (1, 2, 4, 8)),
+        ("wide-8+step", partial(UniversalGPT, vocab_size, 8, *wide)),
     ]
 
 
@@ -79,10 +85,10 @@ def train_eval(make_model, data, seed, steps, batch_size, val_batches):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--steps", type=int, default=300)
+    parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--val-batches", type=int, default=32)
-    parser.add_argument("--seeds", type=int, nargs="+", default=[1337, 1338])
+    parser.add_argument("--seeds", type=int, nargs="+", default=[1337, 1338, 1339])
     parser.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.val_batches) < 1:
@@ -98,7 +104,7 @@ def main():
         for tag, make in arms(data.vocab_size):
             val, params, secs = train_eval(make, data, seed, args.steps,
                                            args.batch_size, args.val_batches)
-            print(f"{seed} {tag:<15} val {val:.5f} ppl {math.exp(val):.3f} "
+            print(f"{seed} {tag:<15} val {val:.8f} ppl {math.exp(val):.6f} "
                   f"params {params:,} time {secs:.2f}s", flush=True)
 
 

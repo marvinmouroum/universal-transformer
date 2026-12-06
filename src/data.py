@@ -53,14 +53,15 @@ class TokenData:
     def vocab_size(self):
         return int(max(self.train.max(), self.val.max())) + 1
 
-    def batch(self, source, block_size, batch_size=64):
-        """x = block_size tokens starting at i; y = the same window shifted 1."""
+    def batch(self, source, block_size, batch_size=64, *, generator=None):
+        """Sample x and its next-token targets, optionally with a private RNG."""
         if len(source) <= block_size:
             raise ValueError(
                 f"source has {len(source)} tokens but block_size is "
                 f"{block_size} — need a corpus long enough to batch over")
+        rng_device = self.device if generator is None else generator.device
         ix = torch.randint(len(source) - block_size, (batch_size,),
-                           device=self.device)
+                           device=rng_device, generator=generator).to(self.device)
         idx = ix.unsqueeze(1) + torch.arange(block_size, device=self.device)
         x = source[idx]          # one vectorized gather, no per-row sync
         y = source[idx + 1]

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step 11 — Universal Transformer · Universal Transformer from scratch</title>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", flowchart: { curve: "basis" } });
+</script>
+<style>
+  :root {
+    --bg: #f7f7f9; --card: #ffffff; --ink: #1a1d29; --muted: #5c6270;
+    --accent: #4f46e5; --accent-soft: #eef0fe; --green: #0d9488;
+    --green-soft: #ecfdf9; --amber: #b45309; --amber-soft: #fff7e6;
+    --red: #b91c1c; --red-soft: #fdf0ef; --border: #e4e6ee;
+    --code-bg: #14161f; --code-ink: #e6e8f0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.65; font-size: 16px; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  header.hero { border-bottom: 3px solid var(--accent); padding-bottom: 24px; margin-bottom: 40px; }
+  .kicker { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: 34px; margin: 8px 0 6px; line-height: 1.2; }
+  .subtitle { color: var(--muted); font-size: 17px; margin: 0; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  h2 { font-size: 22px; margin: 48px 0 14px; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; margin: 16px 0; }
+  .tldr { background: var(--accent-soft); border: 1px solid #d8dbfb; }
+  .honest { background: var(--amber-soft); border: 1px solid #f3e0bd; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .badge.new { background: var(--green-soft); color: var(--green); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: #eef0f4; border-radius: 5px; padding: 1.5px 6px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: inherit; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 12px 0; }
+  th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.good { background: var(--green-soft); color: var(--green); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .pill.mid { background: var(--amber-soft); color: var(--amber); }
+  .mermaid { background: var(--card); display: flex; justify-content: center; margin: 8px 0; }
+  .eq { text-align: center; font-size: 20px; font-family: "Palatino", Georgia, serif; margin: 18px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  .obs { margin: 10px 0 0; padding-left: 20px; }
+  .obs li { margin: 7px 0; }
+  .note { font-size: 13.5px; color: var(--muted); }
+  .footer-nav { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+  .footer-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Universal Transformer — from scratch · Step Report 11</div>
+  <h1>One block, many passes</h1>
+  <p class="subtitle">What happens when one GPT block revises the whole sequence repeatedly? First keep width and depth fixed to measure the cost of sharing. Then widen the shared block to nearly match the classic GPT's parameter count and vary the number of passes.</p>
+  <div class="meta">
+    Scope <strong><a href="https://arxiv.org/html/1807.03819v3#S2.SS1">Universal Transformers v3 §2.1, Eqs. 4–7</a> (adapted)</strong> ·
+    files <code>step11_universal.py</code> (89 substantive lines), <code>src/universal.py</code>, <code>tests/</code> ·
+    <span class="badge new">shared depth</span><span class="badge warn">short run · no ACT</span>
+  </div>
+</header>
+
+<section class="card tldr">
+  <strong>TL;DR.</strong> At the exact same narrow parameter count, four shared passes without a depth signal beat one classic pass at every seed. At nearly the classic four-block budget, the wide eight-pass model without a depth signal scored lower perplexity at every seed, but took longer. Within the wide sweep, four and eight passes helped; two did not consistently beat one.
+</section>
+
+<h2><span class="num">1</span>What is new vs. step 10</h2>
+<section class="card">
+  <div class="grid2">
+    <div><h3>Step 10: change what a block does</h3>
+      <p>RoPE, RMSNorm and SwiGLU replaced parts of the classic design. Each layer still had its own weights.</p></div>
+    <div><h3>Step 11: change how blocks are reused</h3>
+      <p>Return to Step 06's classic causal pre-LN block and learned token positions. Apply the same block repeatedly, with or without a learned depth vector.</p></div>
+  </div>
+</section>
+
+<h2><span class="num">2</span>The mechanism: one block, many passes</h2>
+<section class="card">
+  <!-- Layout wrapper only: Mermaid should process the inner pre, not both nodes. -->
+  <div class="mermaid" data-processed="true">
+  <pre class="mermaid">
+flowchart LR
+  subgraph CLASSIC["Classic GPT · distinct weights"]
+    direction TB
+    C0["Token + position"] --> C1["Block 1"] --> C2["Block 2"] --> C3["Block 3"] --> C4["Block 4"] --> CO["Final norm + head"]
+  end
+  subgraph SHARED["Shared GPT · one weight set"]
+    direction TB
+    S0["Token + position"] --> E1["Add E₁"] --> S1["Shared Block"] --> E2["Add E₂"] --> S2["Shared Block"] --> MORE["⋮"] --> ET["Add Eₜ"] --> ST["Shared Block"] --> SO["Final norm + head"]
+  end
+  CLASSIC ~~~ SHARED
+  classDef distinct fill:#eef0fe,stroke:#4f46e5,color:#1a1d29;
+  classDef tied fill:#ecfdf9,stroke:#0d9488,color:#1a1d29;
+  class C1,C2,C3,C4 distinct;
+  class S1,S2,ST tied;
+  </pre>
+  </div>
+  <div class="eq">H⁰ = token + learned position; &nbsp; Hᵗ = Block(Hᵗ⁻¹ + Eₜ)</div>
+  <p>Depth steps run in order; within each step, all token positions update in parallel. Causal attention still masks future positions. The same learned <code>Eₜ</code> is broadcast across the whole batch and sequence. The no-step arms omit <code>Eₜ</code> but retain the learned token positions.</p>
+</section>
+
+<h2><span class="num">3</span>The arms: same depth, then same size</h2>
+<section class="card">
+  <div class="grid2">
+    <div><h3>Same depth, fewer parameters</h3>
+      <p>Compare classic-4 and the four-pass shared arms at width 128 and four heads. Classic-1 exactly matches the narrow no-step arm's count and gives a one-pass reference. The narrow eight-pass encoded arm keeps the same parameter count as its four-pass counterpart to test extra passes.</p></div>
+    <div><h3>Nearly the same size as classic-4</h3>
+      <p>Widen the shared block to 248 with eight heads (31 channels per head). Run one, two, four and eight passes without depth vectors so only pass count varies <em>within that sweep</em>. The one-pass endpoint is a one-block GPT at that width. Add a depth-vector arm at eight passes.</p></div>
+  </div>
+  <p class="note">The narrow encoded arms store the same eight-row table; the four-pass arm reads only the first four rows. The other rows get zero task gradient (AdamW may still decay them). Parameter counts do not measure block calls, active rows, or compute.</p>
+</section>
+
+<h2><span class="num">4</span>Where this sits in the journey</h2>
+<section class="card">
+  <table>
+    <thead><tr><th scope="col">Step</th><th scope="col">What carries forward</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">06 · Mini-GPT</th><td>The classic causal pre-LN block, learned token positions and character language-model task.</td></tr>
+      <tr><th scope="row">09 · Encoder–decoder</th><td>Cross-attention is familiar, but intentionally omitted here to isolate recurrence in a decoder-only model.</td></tr>
+      <tr><th scope="row">10 · Modern variants</th><td>Same comparison style, but Step 11 pairs the actual batch sequences independently of dropout.</td></tr>
+      <tr><th scope="row">11 · Shared depth</th><td>One block, a fixed number of updates per token, and an optional learned depth signal.</td></tr>
+      <tr><th scope="row">12 · ACT</th><td>Next: learn when each position can halt instead of setting its pass count in advance.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<h2><span class="num">5</span>What we tested and what came out</h2>
+<section class="card">
+  <p>One comparison, all arms: Apple M4, PyTorch 2.14.1 on MPS; 600 AdamW updates at lr 0.001, batches of 8 × 256 characters, classic MLP dropout 0.1. That is <strong>1/40 of the training characters processed per arm in Steps 06/10</strong> (600 × 8 vs. 3000 × 64 sequences of length 256). We score 32 equal-sized sampled validation batches from the final 10% of the corpus, not the entire split; windows can overlap.</p>
+  <p class="note">Each seed uses the same training windows across arms; all seeds and arms use the same validation windows. Two separately seeded CPU generators choose windows, independently of model initialization and dropout. This pairs the data, not dropout masks or device determinism.</p>
+  <h3>Same depth, fewer parameters: narrow models</h3>
+<div style="overflow-x: auto">
+<table aria-label="Same depth, fewer parameters: narrow models">
+  <thead><tr><th scope="col">Arm</th><th scope="col">Passes</th><th scope="col">Params</th><th scope="col">Seed 1337</th><th scope="col">Seed 1338</th><th scope="col">Seed 1339</th><th scope="col">Ppl mean ± SD</th><th scope="col">Time range (s)</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">classic-4</th><td class="num">4</td><td class="num">841,281</td><td class="num">2.31442 / 10.119 / 27.38</td><td class="num">2.33904 / 10.371 / 30.55</td><td class="num">2.33297 / 10.309 / 30.09</td><td class="num">10.266 ± 0.131</td><td class="num">27.38–30.55</td></tr>
+    <tr><th scope="row">classic-1</th><td class="num">1</td><td class="num">247,617</td><td class="num">2.47204 / 11.847 / 8.88</td><td class="num">2.47164 / 11.842 / 10.42</td><td class="num">2.48130 / 11.957 / 10.44</td><td class="num">11.882 ± 0.065</td><td class="num">8.88–10.44</td></tr>
+    <tr><th scope="row">shared-4+step</th><td class="num">4</td><td class="num">248,641</td><td class="num">2.44432 / 11.523 / 28.41</td><td class="num">2.44867 / 11.573 / 31.52</td><td class="num">2.45749 / 11.675 / 32.90</td><td class="num">11.590 ± 0.078</td><td class="num">28.41–32.90</td></tr>
+    <tr><th scope="row">shared-8+step</th><td class="num">8</td><td class="num">248,641</td><td class="num">2.39189 / 10.934 / 54.82</td><td class="num">2.38444 / 10.853 / 58.91</td><td class="num">2.43695 / 11.438 / 64.76</td><td class="num">11.075 ± 0.317</td><td class="num">54.82–64.76</td></tr>
+    <tr><th scope="row">shared-4</th><td class="num">4</td><td class="num">247,617</td><td class="num">2.40401 / 11.068 / 31.73</td><td class="num">2.40882 / 11.121 / 31.51</td><td class="num">2.43341 / 11.398 / 34.44</td><td class="num">11.195 ± 0.177</td><td class="num">31.51–34.44</td></tr>
+  </tbody>
+</table>
+</div>
+  <h3>Same parameters, more passes: wide sweep and classic-4 reference</h3>
+<div style="overflow-x: auto">
+<table aria-label="Same parameters, more passes: wide sweep and classic-4 reference">
+  <thead><tr><th scope="col">Arm</th><th scope="col">Passes</th><th scope="col">Params</th><th scope="col">Seed 1337</th><th scope="col">Seed 1338</th><th scope="col">Seed 1339</th><th scope="col">Ppl mean ± SD</th><th scope="col">Time range (s)</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">classic-4</th><td class="num">4</td><td class="num">841,281</td><td class="num">2.31442 / 10.119 / 27.38</td><td class="num">2.33904 / 10.371 / 30.55</td><td class="num">2.33297 / 10.309 / 30.09</td><td class="num">10.266 ± 0.131</td><td class="num">27.38–30.55</td></tr>
+    <tr><th scope="row">wide-1</th><td class="num">1</td><td class="num">836,817</td><td class="num">2.28443 / 9.820 / 22.45</td><td class="num">2.27120 / 9.691 / 19.02</td><td class="num">2.33780 / 10.358 / 19.44</td><td class="num">9.956 ± 0.354</td><td class="num">19.02–22.45</td></tr>
+    <tr><th scope="row">wide-2</th><td class="num">2</td><td class="num">836,817</td><td class="num">2.28828 / 9.858 / 37.80</td><td class="num">2.30625 / 10.037 / 32.77</td><td class="num">2.32849 / 10.262 / 33.37</td><td class="num">10.052 ± 0.203</td><td class="num">32.77–37.80</td></tr>
+    <tr><th scope="row">wide-4</th><td class="num">4</td><td class="num">836,817</td><td class="num">2.23965 / 9.390 / 70.80</td><td class="num">2.22398 / 9.244 / 63.28</td><td class="num">2.23310 / 9.329 / 61.08</td><td class="num">9.321 ± 0.073</td><td class="num">61.08–70.80</td></tr>
+    <tr><th scope="row">wide-8</th><td class="num">8</td><td class="num">836,817</td><td class="num">2.18444 / 8.886 / 120.42</td><td class="num">2.16599 / 8.723 / 111.28</td><td class="num">2.18897 / 8.926 / 95.58</td><td class="num">8.845 ± 0.107</td><td class="num">95.58–120.42</td></tr>
+    <tr><th scope="row">wide-8+step</th><td class="num">8</td><td class="num">838,801</td><td class="num">2.20544 / 9.074 / 106.38</td><td class="num">2.20119 / 9.036 / 107.81</td><td class="num">2.20243 / 9.047 / 69.63</td><td class="num">9.052 ± 0.020</td><td class="num">69.63–107.81</td></tr>
+  </tbody>
+</table>
+</div>
+  <p class="note">Seed cells show measured loss (nats per character), computed perplexity (exp of that loss), and measured training-plus-validation seconds, in that order. Summary perplexities are arithmetic means ± sample SD across seeds, not confidence intervals. Classic-4 is repeated as a reference, not rerun. The full command took <strong>24 min 19.94 s</strong> end to end; the time column spans the measured runs and is not an isolated throughput benchmark.</p>
+</section>
+<section class="card honest">
+  <strong>The honest read.</strong>
+  <ul class="obs">
+    <li><strong>Narrow:</strong> classic-4 beat every narrow shared arm at every seed. The exact parameter match goes the other way: <code>shared-4</code> beat <code>classic-1</code> at every seed, with more passes and longer runtime.</li>
+    <li><strong>Wide:</strong> four no-step passes beat both one and two, and eight beat four, at every seed. One vs. two changed order. At eight passes the no-step arm beat the encoded arm at every seed.</li>
+    <li><strong>Nearly the classic-4 budget:</strong> wide-4, wide-8 and wide-8+step all beat classic-4 at every seed. The wide models have 0.53% fewer stored parameters without the step table and 0.29% fewer with it. The four- and eight-pass wide arms took longer in this run.</li>
+  </ul>
+  <p>These are short equal-update, equal-token runs on one corpus, not an equal-compute benchmark or a ranking in general. No convergence, memory or length-generalization claims follow. The wide versus classic comparison also changes width and head count; the no-step sweep is the cleaner comparison for pass count.</p>
+</section>
+
+<h2><span class="num">6</span>Deviations and boundaries, stated up front</h2>
+<section class="card">
+  <ul class="obs">
+    <li><a href="https://arxiv.org/html/1807.03819v3#S2.SS1">UT v3 §2.1, Eqs. 4–7</a> describes post-LN refinement with fixed position and depth sinusoids added at every pass. We keep pre-LN, a final LayerNorm, learned positions added once, and optional learned depth vectors at each pass.</li>
+    <li>The paper describes an encoder–decoder with cross-attention and a ReLU feed-forward or separable-convolution transition. We use a causal decoder-only GPT with a GELU MLP and a next-character head. Tiny Shakespeare is not a reproduction of the paper's LAMBADA task.</li>
+    <li>Everyone gets a fixed pass count. No ACT (<a href="https://arxiv.org/html/1807.03819v3#S2.SS2">§2.2</a> / Appendix C), no recurrent KV cache, and no test of computational universality.</li>
+  </ul>
+</section>
+
+<h2><span class="num">7</span>Reproduce it yourself</h2>
+<section class="card">
+  <pre><code>python -u step11_universal.py --device mps
+python -m pytest tests/ -q</code></pre>
+  <p>The defaults run the full table (600 updates, batch 8, 32 validation batches, seeds 1337, 1338 and 1339). Use <code>--device cpu</code> without MPS. The character pipeline used 1,115,394 characters and a 65-character vocabulary. SHA-256 of the cached corpus: <code>86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed</code>. The script refuses the offline toy corpus rather than labeling it Tiny Shakespeare.</p>
+  <p><strong>116 tests passed.</strong> Tests inspect repeated calls to the same block, check depth-table gradients and causal prefixes, verify parameter counts across depths and one-pass wide GPT equivalence, and compare the teaching and library logits and gradients. A training-path test records and compares actual input and target batches across all arms despite different global RNG consumption.</p>
+</section>
+
+<div class="footer-nav">
+  Previous: <a href="step10-modern.html">Step 10 — Modern Variants</a> ·
+  Repo: <code>step11_universal.py</code> · Next: <a href="../PLAN.md#step-12--adaptive-computation-time-step12_actpy">Step 12 — Adaptive Computation Time</a> (roadmap).
+</div>
+
+</main>
+</body>
+</html>

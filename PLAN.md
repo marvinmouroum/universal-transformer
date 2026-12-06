@@ -81,3 +81,9 @@ Universal-Transformer-Papers.
 - Dynamische Anzahl von Rechenschritten statt fester Tiefe
 - Längengeneralisierung auf einer algorithmischen Toy-Aufgabe (z.B. Copy,
   Reverse oder Addition): auf kurzen Sequenzen trainieren, auf längeren testen
+
+_Hinweis zur Umsetzung:_ Umgesetzt sind zwei decoder-only Aufgaben, trainiert mit
+Länge 5 und getestet bis Länge 60: der Copy-Task des Papers und ein
+In-Context-Lookup (ein gemischtes Wörterbuch, dem eine Kette folgt).
+Reverse und Addition wurden nicht versucht. Begründung und Messung im
+Step-12-Report.

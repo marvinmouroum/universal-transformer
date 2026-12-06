@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step 11 — One block, many passes</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f5fb; color: #17213a; font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 930px; margin: auto; padding: 36px 16px 70px; }
+  header, section { padding: clamp(14px, 4vw, 32px); margin-bottom: 20px; border-radius: 14px; }
+  header { background: #23356f; color: white; }
+  section { background: white; border: 1px solid #dfe4f1; }
+  h1, h2 { margin: 0 0 .4em; line-height: 1.15; }
+  p, figure { margin: .8em 0; }
+  .eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .note { color: #45516b; font-size: .92rem; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; }
+  .box { border-radius: 8px; padding: .3em .6em; background: #edf0f8; }
+  .shared { background: #deedff; border: 1px solid #91b6e4; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: .36em .65em; border-bottom: 1px solid #dfe4f1; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  meter { width: 100%; max-width: 10em; vertical-align: middle; }
+  caption { text-align: left; padding-bottom: .5em; font-weight: 650; }
+  pre { background: #edf0f8; border-radius: 8px; padding: .8em; overflow-x: auto; }
+  a { color: #214b99; }
+</style>
+</head>
+<body><main>
+<header>
+  <div class="eyebrow">Universal Transformer from scratch · Step 11</div>
+  <h1>One block, many passes</h1>
+  <p>What changes when the same block refines the sequence four or eight times instead of learning four separate transformations?</p>
+</header>
+
+<section>
+  <h2>Depth is not token time</h2>
+  <p>All token positions update in parallel at each depth. Causal attention still prevents a token from seeing later characters.</p>
+  <figure>
+    <figcaption>Classic GPT: each box has its own weights.</figcaption>
+    <div class="flow"><span>H⁰ →</span><span class="box">Block 1</span>→<span class="box">Block 2</span>→<span class="box">Block 3</span>→<span class="box">Block 4</span>→ logits</div>
+  </figure>
+  <figure>
+    <figcaption>Step 11: reuse one block, optionally adding a different depth vector before each call.</figcaption>
+    <div class="flow"><span>H⁰ →</span><span class="box shared">+ E₁ → Block</span>→<span class="box shared">+ E₂ → Block</span>→ … →<span class="box shared">+ Eₜ → Block</span>→ logits</div>
+  </figure>
+  <p><code>H⁰ = token + learned position</code>; <code>Hᵗ = Block(Hᵗ⁻¹ + Eₜ)</code>. Each <code>Eₜ</code> broadcasts across the batch and sequence. The no-step arm keeps learned token positions; it only drops <code>Eₜ</code>.</p>
+  <details><summary>Editable Mermaid diagram</summary>
+    <pre>flowchart LR
+  H0 --&gt; B1[Block 1] --&gt; B2[Block 2] --&gt; B3[Block 3] --&gt; B4[Block 4]
+  H0 --&gt; S1[Add E1; shared Block] --&gt; S2[Add E2; shared Block] --&gt; ST[Continue to step T]</pre>
+  </details>
+  <p>In <a href="https://arxiv.org/html/1807.03819v3#S2.SS1">arXiv v3 §2.1, Eqs. 4–7</a>, every refinement uses post-LN and adds the sum of fixed sinusoidal position and depth vectors. The paper describes an encoder–decoder with cross-attention and a ReLU feed-forward or separable-convolution transition. Here we retain the classic GPT's decoder-only causal pre-LN block, GELU MLP, final LayerNorm and language-model head. Learned token positions enter once. This is not a paper reproduction. No ACT or test of computational universality.</p>
+</section>
+
+<section>
+  <h2>Parameter count and compute are separate</h2>
+  <div class="table-scroll"><table>
+    <caption>Trainable parameter count (bars start at zero)</caption>
+    <thead><tr><th scope="col">Arm</th><th scope="col">Calls</th><th scope="col">Unique blocks</th><th scope="col">Depth rows read / stored</th><th scope="col">Parameters</th><th scope="col">Relative to GPT</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Classic</th><td>4</td><td>4</td><td>0 / 0</td><td>841,281</td><td><meter aria-label="Classic parameter count" value="841281" max="841281"></meter></td></tr>
+      <tr><th scope="row">Shared 4 + step</th><td>4</td><td>1</td><td>4 / 8</td><td>248,641</td><td><meter aria-label="Shared 4 plus step parameter count" value="248641" max="841281"></meter></td></tr>
+      <tr><th scope="row">Shared 8 + step</th><td>8</td><td>1</td><td>8 / 8</td><td>248,641</td><td><meter aria-label="Shared 8 plus step parameter count" value="248641" max="841281"></meter></td></tr>
+      <tr><th scope="row">Shared 4, no step</th><td>4</td><td>1</td><td>0 / 0</td><td>247,617</td><td><meter aria-label="Shared 4 no step parameter count" value="247617" max="841281"></meter></td></tr>
+    </tbody>
+  </table></div>
+  <p>Holding width and four calls fixed, encoded sharing uses 70.4% fewer parameters, but still evaluates four blocks. Each encoded arm owns one 8 × 128 table. Rows 5–8 of the four-call arm never contribute to its output and receive zero task gradient (AdamW may still decay them). Equal parameter totals do not mean equal compute or equal active parameters.</p>
+</section>
+
+<section id="results">
+  <h2>Measured validation results</h2>
+  <p>Apple M4, PyTorch 2.14.1 on MPS. A 10-update, 2-validation-batch smoke run across the four arms took 3.48 s end to end. The main comparison uses three seeds, 600 updates per arm and seed, 8 × 256 training characters per update, and 32 validation batches of the same shape. All arms use four heads, width 128, context 256, classic MLP dropout 0.1 and AdamW at 0.001.</p>
+  <div class="table-scroll"><table>
+    <caption>Each cell: validation loss / character perplexity / train + eval seconds</caption>
+    <thead><tr><th scope="col">Arm</th><th scope="col">Seed 1337</th><th scope="col">Seed 1338</th><th scope="col">Seed 1339</th><th scope="col">Ppl mean ± sample SD</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Classic</th><td>2.31442 / 10.119 / 12.93</td><td>2.33904 / 10.371 / 12.89</td><td>2.33297 / 10.309 / 12.49</td><td>10.266 ± 0.131</td></tr>
+      <tr><th scope="row">Shared 4 + step</th><td>2.44432 / 11.523 / 13.35</td><td>2.44867 / 11.573 / 13.32</td><td>2.45749 / 11.675 / 12.87</td><td>11.590 ± 0.077</td></tr>
+      <tr><th scope="row">Shared 8 + step</th><td>2.39189 / 10.934 / 25.35</td><td>2.38444 / 10.853 / 25.31</td><td>2.43695 / 11.438 / 24.61</td><td>11.075 ± 0.317</td></tr>
+      <tr><th scope="row">Shared 4, no step</th><td>2.40401 / 11.068 / 12.70</td><td>2.40882 / 11.121 / 12.97</td><td>2.43341 / 11.398 / 12.94</td><td>11.196 ± 0.177</td></tr>
+    </tbody>
+  </table></div>
+  <p>The main command took <strong>193.09 s</strong> end to end. In these runs, the classic arm had lower perplexity than every shared arm at each seed, but with more than three times the weights. Eight encoded passes recovered part of the four-pass encoded gap at roughly 1.9× its runtime. Removing depth vectors also lowered perplexity in the four-pass shared arm at all three seeds. Eight encoded passes vs. four without depth vectors changed order across seeds.</p>
+  <p class="note">These are descriptive results, not confidence intervals or a general architecture ranking. The arms use equal update counts and token budgets, not equal compute, and share one optimizer recipe without per-arm tuning. The run is short and does not use Step 06/10's batch sizes or update budgets. No convergence, memory, or length-generalization claim follows from it.</p>
+  <p class="note">Perplexity is exp(mean validation cross-entropy in nats per target character). The evaluation averages equal-sized batches drawn from the final 10% of the corpus, not an exhaustive scoring pass. Validation windows can overlap. Initialization and dropout follow PyTorch's model RNG; separate, freshly seeded CPU generators choose train windows (paired within seed) and validation windows (identical across seeds too). This pairs data, not dropout masks or device determinism.</p>
+</section>
+
+<section>
+  <h2>Reproduce and review</h2>
+  <pre><code>python -u step11_universal.py --steps 10 --val-batches 2 --batch-size 8 --seeds 1337 --device mps
+python -u step11_universal.py --steps 600 --val-batches 32 --batch-size 8 --seeds 1337 1338 1339 --device mps
+python -m pytest -q</code></pre>
+  <p>The existing character pipeline used 1,115,394 characters and a 65-character vocabulary. SHA-256 of the cached corpus: <code>86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed</code>. Use <code>--device cpu</code> without MPS. The script refuses the offline toy corpus rather than labeling it Tiny Shakespeare.</p>
+  <p><strong>114 tests passed.</strong> Tests inspect repeated calls to the very same block, check depth-table gradients and causal prefixes, match the tied baseline without depth vectors, and match the teaching and library logits and gradients. A training-path test records and compares actual input/target batches across all arms despite different global RNG consumption.</p>
+  <p><code>step11_universal.py</code>: 83 substantive lines (106 physical), excluding the module docstring, blanks and comment-only lines. It imports the previously taught classic GPT components but inlines the new recurrence. See the <a href="../PAPER_REVIEW.md#step-11--universal-transformers-shared-weights">paper review</a> for equation-level scope.</p>
+</section>
+</main></body>
+</html>

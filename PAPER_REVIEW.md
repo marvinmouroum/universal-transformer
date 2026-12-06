@@ -11,9 +11,9 @@ executable form.
    The foundation. Introduces the Transformer: scaled dot-product attention,
    multi-head attention, the encoder–decoder stack, positional encodings.
 2. **[Universal Transformers](https://arxiv.org/abs/1807.03819)** — Dehghani et al., 2018.
-   The "universal" upgrade: shared weights across depth (parallel-in-time
-   recurrence), Adaptive Computation Time (ACT), and the argument that this
-   makes the model Turing-complete and better at generalization.
+   The "universal" upgrade: shared weights across depth (parallel over
+   positions), optional Adaptive Computation Time (ACT), and a universality
+   argument under specific assumptions (v3 §4 and Appendix B).
 
 Our build path is decoder-first (GPT-style), then widens to the full
 encoder–decoder. Step 10 is an explicitly paper-external excursion into later
@@ -33,9 +33,9 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | — | (Engineering, not in papers: KV-cache) | 08 KV-cache | [#11](https://github.com/marvinmouroum/universal-transformer/pull/11) |
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
 | — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | [#13](https://github.com/marvinmouroum/universal-transformer/pull/13) |
-| UT §3.1 | Shared weights / parallel-in-time recurrence (UT Eqs. 1–3) | 11 Universal Transformer | — |
-| UT §3.2 | Adaptive Computation Time (UT Eqs. 4–6) | 12 ACT | — |
-| UT §4 | Universality argument, length generalization | 12 ACT experiment | — |
+| UT v3 §2.1, Eqs. 4–7 | Shared weights across depth; position/time signal (adapted) | 11 Universal Transformer | — |
+| UT v3 §2.2, Appendix C | Adaptive Computation Time | 12 ACT | — |
+| UT v3 §§3.4, 4, Appendix B | Algorithmic length generalization; universality argument | 12 ACT experiment | — |
 
 ## Review notes (filled per step)
 
@@ -380,25 +380,61 @@ Shakespeare, both arms 4 layers × 4 heads × 128 emb, block 256, batch 64,
   and blanks) — two over the 100-line budget; the same count puts step 09
   at 122.
 
-### Steps 11–12 — notes pending implementation.
-
 ### Step 11 — Universal Transformers, shared weights
-_Paper says (UT §3.1):_ instead of one distinct weight set per layer, apply
-**the same** block repeatedly (in parallel across positions, in sequence across
-depth): `H⁰ = X;  Hᵗ = T(Hᵗ⁻¹)`. Time-step encodings distinguish successive
-applications of the shared transition. GPT-style models do not share weights;
-we compare the shared model with a fixed-depth baseline.
+_Paper says ([arXiv v3 §2.1](https://arxiv.org/html/1807.03819v3#S2.SS1)):_
+recur over refinements of the whole sequence, not over tokens. Each call
+shares both attention and transition weights. Eqs. 1–3 define attention;
+Eqs. 4–5 specify a refinement with post-LN and coordinate signal `Pᵗ`;
+Eqs. 6–7 define `Pᵗ` as the sum of fixed sinusoidal position and depth vectors,
+added at **every** refinement. The paper's encoder attends bidirectionally;
+its causal decoder also cross-attends to the encoder.
+
+_Adaptation:_ we keep the classic GPT's causal pre-LN block, GELU MLP (not
+the paper's ReLU feed-forward or separable convolution), final LayerNorm,
+and decoder-only next-character head. Initialize `H⁰ = token + learned position`
+once, then use `Hᵗ = Block(Hᵗ⁻¹ + Eₜ)`, broadcasting one learned depth
+vector across all positions. The no-step arm omits `Eₜ`; it still has learned
+token positions. This is fixed-depth Tiny Shakespeare, not the paper's
+encoder–decoder or a reproduction of LAMBADA. No ACT or universality test.
+
+_Design and checks:_ the classic baseline has four independent blocks at
+the same width and context, not the same parameter count. The two encoded
+arms each allocate 8 × 128 depth parameters; the four-call arm never reads
+rows 5–8 (zero task gradient there; AdamW can still decay the weights).
+Parameter counts match, not active depth vectors or compute. Reuse starts
+with one block object, not copies initialized alike. Tests pin call count,
+row use and gradients, causal prefix invariance, no-signal parity with a
+tied GPT, and teaching/library logit and gradient parity. Separate CPU batch
+generators are re-created for each arm: same training index stream per seed,
+same validation stream for all arms and seeds. The training-path test checks
+every sampled input and target while the four- and eight-call models consume
+different amounts of dropout RNG.
+
+_Findings:_ on char Tiny Shakespeare (600 AdamW updates per arm and seed,
+batch 8, context 256, seeds 1337–1339), mean validation perplexity ± sample
+SD was **10.266 ± 0.131** (classic, 841,281 params), **11.590 ± 0.077**
+(shared 4 + step, 248,641), **11.075 ± 0.317** (shared 8 + step, 248,641),
+and **11.196 ± 0.177** (shared 4 without step, 247,617). In these runs
+eight encoded calls improved on four encoded calls, at ~1.9× runtime;
+omitting depth vectors also improved the four-call run at each seed.
+Classic scored lowest at every seed, but was not parameter-matched to the
+shared models. The eight-call encoded/no-step four-call comparison changed
+order across seeds. These are short, equal-update runs with one recipe, not
+an equal-compute benchmark or a general ranking. The pilot took 3.48 s and
+the main run 193.09 s on Apple M4 / PyTorch 2.14.1 (MPS); exact per-seed
+losses, perplexities, timings, and commands are in the
+[Step 11 report](reports/step11-universal.html).
 
 ### Step 12 — Adaptive computation and universality
-_Paper says (UT §4):_ with shared recurrence + ACT the model is computationally
-universal (can approximate any sequential function); the fixed-depth vanilla
-Transformer cannot under the paper's assumptions. We test the hypothesis on a
+_Paper says (UT v3 §4 and Appendix B):_ the reduction to a Neural GPU relies
+on sufficient memory, a convolutional transition, and depth scaling with
+input length; it does not require learned ACT. We plan an experiment on a
 toy task that requires *more computation for longer inputs*: train on short
 sequences and measure performance on longer ones.
 
-_ACT (§3.2):_ each position learns when to halt. We implement the halting
-probability, remainder and ponder cost, then report both task accuracy and the
-number of computation steps used.
+_ACT (UT v3 §2.2, Appendix C):_ each position learns when to halt. Step 12 is
+reserved for halting probability, remainder and ponder cost, with task
+accuracy and computation steps reported separately.
 
 ## Equations checklist
 
@@ -409,8 +445,10 @@ number of computation steps used.
       (`d_model^-0.5 · min(step^-0.5, step · warmup_steps^-1.5)`)
       — deliberately **not** implemented in step 06; deviation documented
       in its review notes (pre-LN + laptop scale train stably without it).
-- [ ] UT Eqs. 1–3: parallel recurrence with shared transition
-- [ ] UT Eqs. 4–6: ACT halting + ponder cost
+- [x] UT v3 Eqs. 1–3: scaled dot-product and multi-head attention (causally masked on the decoder)
+- [ ] UT v3 Eqs. 4–5: exact post-LN recurrence (Step 11 implements the shared-depth idea with pre-LN instead)
+- [ ] UT v3 Eqs. 6–7: fixed sinusoidal position/depth signals at every call (Step 11 uses learned signals as above)
+- [ ] UT v3 §2.2 / Appendix C: ACT halting + ponder cost (Step 12)
 
 ## Review rules
 

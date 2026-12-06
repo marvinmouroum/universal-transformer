@@ -33,7 +33,7 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | — | (Engineering, not in papers: KV-cache) | 08 KV-cache | [#11](https://github.com/marvinmouroum/universal-transformer/pull/11) |
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
 | — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | [#13](https://github.com/marvinmouroum/universal-transformer/pull/13) |
-| UT v3 §2.1, Eqs. 4–7 | Shared weights across depth; position/time signal (adapted) | 11 Universal Transformer | — |
+| UT v3 §2.1, Eqs. 4–7 | Shared weights across depth; position/time signal (adapted) | 11 Universal Transformer | [#14](https://github.com/marvinmouroum/universal-transformer/pull/14) |
 | UT v3 §2.2, Appendix C | Adaptive Computation Time | 12 ACT | — |
 | UT v3 §§3.4, 4, Appendix B | Algorithmic length generalization; universality argument | 12 ACT experiment | — |
 

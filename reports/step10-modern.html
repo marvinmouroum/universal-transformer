@@ -66,22 +66,23 @@
 <header class="hero">
   <div class="kicker">Universal Transformer — from scratch · Step Report 10</div>
   <h1>2017 vs. Llama: RoPE, RMSNorm, SwiGLU</h1>
-  <p class="subtitle">Everything so far is the original recipe. Modern Llama-style models keep the skeleton and swap three organs: position rotates Q/K instead of being added, the norm loses its mean-centering, the MLP grows a gate. Same data, same size, same seed — a fair race between two eras. <em>Honest ending: a tie at laptop scale.</em></p>
+  <p class="subtitle">Everything so far is the original recipe. Modern Llama-style models keep the skeleton and swap three organs: position rotates Q/K instead of being added, the norm loses its mean-centering, the MLP grows a gate. Same corpus, same size, same seed — one run per arm. <em>Honest ending: no difference that a single run can resolve.</em></p>
   <div class="meta">
     Scope <strong>paper-external excursion (Su 2021 · Zhang &amp; Sennrich 2019 · Shazeer 2020)</strong> ·
-    files <code>step10_modern.py</code> (LOC exception documented) + <code>src/rope.py · rmsnorm.py · swiglu.py · modern_gpt.py</code> + <code>tests/</code>
-    · <span class="badge warn">classic 4.62 vs. modern 4.73 ppl</span>
+    files <code>step10_modern.py</code> (102 substantive lines) + <code>src/rope.py · rmsnorm.py · swiglu.py · modern_gpt.py</code> + <code>tests/</code>
+    · <span class="badge warn">classic 4.62 vs. modern 4.73 ppl, one run each</span>
   </div>
 </header>
 
 <section class="card tldr">
   <strong>TL;DR.</strong> Step 06's decoder is the 2017 Transformer with GPT-2 ergonomics. This step builds the
   <strong>same stack with the three modern swaps</strong> — RoPE instead of positional embeddings, RMSNorm instead of
-  LayerNorm, SwiGLU instead of the GELU FFN — inline in the teaching file, races it against the classic arm under
-  identical conditions (Tiny Shakespeare, 4×4×128, block 256, 3000 steps, seed 1337), and reports what actually
-  happened: <strong>classic 4.62 vs. modern 4.73 ppl</strong>. A tie, slightly behind. The modern parts buy
-  efficiency and length behavior that matters at production scale — at 0.8M parameters none of it is on the critical
-  path. Three composable modules land in <code>src/</code>; the classic code path is untouched, byte-identical.
+  LayerNorm, SwiGLU instead of the GELU FFN — inline in the teaching file, races it against the classic arm under the
+  same configuration (Tiny Shakespeare, 4×4×128, block 256, 3000 steps, seed 1337 — one run per arm) and reports
+  what came out: <strong>classic 4.62 vs. modern 4.73 ppl</strong>. The classic arm alone scored 4.72 in step 06
+  with the same configuration and seed, so a gap of this size does not say which stack is better; several seeds per
+  arm were not run. Nothing else was measured — no speed, no memory, no longer contexts. Three composable modules
+  land in <code>src/</code>; the classic code path is untouched.
 </section>
 
 <h2><span class="num">1</span>The race, on one page</h2>
@@ -89,31 +90,41 @@
   <table>
     <tr><th>Arm</th><th class="num">Params</th><th class="num">Val loss</th><th class="num">Val ppl</th><th>Verdict</th></tr>
     <tr><td>classic 2017 (step 06 re-run)</td><td class="num">841,281</td><td class="num">1.531</td><td class="num"><strong>4.62</strong></td>
-        <td><span class="pill good">reproduces step 06</span> (4.72 learned / 4.63 sinusoidal)</td></tr>
+        <td><span class="pill mid">step 06's same configuration scored 4.72</span> — 0.10 better in this run</td></tr>
     <tr><td>modern (RoPE + RMSNorm + SwiGLU)</td><td class="num">804,289</td><td class="num">1.554</td><td class="num"><strong>4.73</strong></td>
-        <td><span class="pill mid">+0.11 ppl (2.4%) — a tie, slightly behind</span></td></tr>
-    <tr><td class="note">reference: bigram (step 02)</td><td class="num note">—</td><td class="num note">2.47</td><td class="num note">11.8</td><td class="note">the baseline everything beats</td></tr>
+        <td><span class="pill mid">+0.11 ppl (2.4%) — one run each, no error bar</span></td></tr>
+    <tr><td class="note">reference: bigram (step 02)</td><td class="num note">—</td><td class="num note">—</td><td class="num note">11.8</td><td class="note">the baseline everything beats</td></tr>
   </table>
-  <p class="note">Both arms: char-level Tiny Shakespeare, block 256, batch 32, AdamW lr 1e-3, dropout 0.1, 3000 steps,
-  identical batching order (seed 1337), ~8 min total on mps. Params differ by 4.4% — the modern arm carries no
-  position table (−32,768) but SwiGLU's third matrix (+768/block) partially offsets it; both FFNs are param-matched
-  by construction (§3).</p>
-  <pre><code>vocab 65 | block 256 | 4 layers x 4 heads x 128 | refs: step06 4.72, bigram 11.8
-classic 2017 (step06)      val loss 1.531 (ppl 4.62)  params 841,281
+  <p class="note">Both arms: char-level Tiny Shakespeare, block 256, batch 64, AdamW lr 1e-3, dropout 0.1, 3000 steps,
+  seed 1337, run on mps; wall-clock time was not measured. <strong>Same seed, not the same batches:</strong> batch
+  indices and dropout both draw from the device's random generator, the two architectures draw different numbers of
+  dropout values, and the batch sequences differ from the second step on (checked over 20 steps on mps and cpu; with
+  dropout off they are identical). The parameter gap of 36,992 (4.4%) has three parts, all making the modern arm
+  smaller: no position table (−32,768), FFN 768 smaller per block after <code>int()</code> rounding of 8/3 and no
+  biases (−3,072), norms without bias (−1,152).</p>
+  <pre><code>classic 2017 (step06)      val loss 1.531 (ppl 4.62)  params 841,281
 modern (RoPE+RMS+SwiGLU)   val loss 1.554 (ppl 4.73)  params 804,289</code></pre>
 </section>
 
 <section class="card honest">
-  <strong>The honest read.</strong> At this scale the three modern swaps change nothing measurable — the modern arm
-  even lands 0.11 ppl <em>behind</em>. That is the finding, not an embarrassment:
+  <strong>The honest read.</strong> One run per arm came out 0.11 ppl apart, modern behind. That number does not
+  rank the two stacks:
   <ul class="obs">
-    <li><strong>RMSNorm</strong> exists to be cheaper per token, not better — the win is FLOPs and stability at scale.</li>
-    <li><strong>RoPE</strong>'s payoff is behavior <em>past</em> the trained context (relative decay extrapolates; a
-        learned table cannot) and long-context quality — block 256, char-level, never asks either of it.</li>
-    <li><strong>SwiGLU</strong> helps most where training big nets is marginal; at 4 layers every FFN trains fine.</li>
+    <li><strong>No error bar.</strong> The classic arm scored 4.72 in step 06 with the same configuration and seed,
+        and 4.62 here — two runs of the <em>same</em> model differ by as much as the two arms do. Several seeds per
+        arm were not run.</li>
+    <li><strong>Not the same batches.</strong> Both arms start from seed 1337, but their batch sequences differ from
+        the second step on (§1), so data order adds to the variation.</li>
+    <li><strong>Only perplexity was measured.</strong> Speed, memory and behaviour on contexts longer than 256 were
+        not tested. What the three source papers report — RMSNorm with fewer operations than LayerNorm at
+        comparable quality, small perplexity gains for gated FFNs, relative position for RoPE — is literature here,
+        not a result of this repo.</li>
+    <li><strong>RoPE does not extend the context by itself.</strong> The rotation table in this implementation is
+        sized to <code>block_size</code>, so the modern model fails at 257 tokens exactly like the classic one.
+        Running a RoPE model past its trained length needs angle-scaling methods and usually fine-tuning.</li>
   </ul>
-  Llama ships all three for these reasons — none of them is "＋0.1 ppl on a toy". The repo's rule stands: report
-  what the run said.
+  What the run does show: the modern stack trains and lands within 2.4% of the classic perplexity, with 4.4% fewer
+  parameters.
 </section>
 
 <h2><span class="num">2</span>Swap 1 — position moves into the attention (RoPE)</h2>
@@ -126,19 +137,25 @@ modern (RoPE+RMS+SwiGLU)   val loss 1.554 (ppl 4.73)  params 804,289</code></pre
   <div class="eq">q<sub>m</sub> · k<sub>n</sub> &nbsp;=&nbsp; f(q, k, m − n) &nbsp;—&nbsp; only the offset remains</div>
   <p>Rotating both vectors by the same extra angle leaves their dot product unchanged, so every attention score
   depends only on the <strong>relative</strong> distance — attention becomes translation-equivariant, and the model
-  never sees an absolute index. Pinned by tests: shifting both positions by <em>s</em> leaves the score bit-stable;
+  never sees an absolute index. Pinned by tests: shifting both positions by <em>s</em> leaves the score unchanged;
   position 0 is the identity rotation; norms are preserved (a rotation, not a stretch).</p>
-  <pre><code>def rope_cache(seq_len, d_head, base=10000.0):
-    inv_freq = 1.0 / base ** (torch.arange(0, d_head, 2).float() / d_head)
-    angles = torch.outer(torch.arange(seq_len).float(), inv_freq)  # m·θᵢ
-    angles = torch.cat((angles, angles), dim=-1)   # GPT-NeoX split-halves layout
-    return angles.cos()[None, None], angles.sin()[None, None]
+  <pre><code>def rope_cache(seq_len, d_head, device="cpu", base=10000.0):
+    inv_freq = 1.0 / base ** (torch.arange(0, d_head, 2, device=device)
+                              .float() / d_head)          # theta_i
+    t = torch.arange(seq_len, device=device).float()      # position m
+    angles = torch.outer(t, inv_freq)                     # m * theta_i
+    # GPT-NeoX split-halves layout: pairs are (x_i, x_{i+d/2}), so each
+    # frequency covers BOTH halves — duplicate, don't interleave.
+    angles = torch.cat((angles, angles), dim=-1)          # (T, d_head)
+    return angles.cos()[None, None, :, :], angles.sin()[None, None, :, :]
 
-def apply_rope(x, cos, sin):        # x: (B, h, T, d_head)
-    return x * cos + rotate_half(x) * sin   # 2-D rotation of pairs (xᵢ, xᵢ₊d/2)</code></pre>
+def apply_rope(x, cos, sin):
+    cos, sin = cos[:, :, :x.size(2)], sin[:, :, :x.size(2)]
+    return x * cos + rotate_half(x) * sin</code></pre>
   <p class="note">Consequence visible in the code: <code>ModernGPT.forward</code> is one line shorter than the classic —
   <code>x = self.tok(idx)</code>, no position module at all. Position now enters exactly where it is consumed, in the
-  attention.</p>
+  attention. The cos/sin table is built once for <code>block_size</code> positions; a 257-token input raises a shape
+  error instead of extrapolating.</p>
 </section>
 
 <h2><span class="num">3</span>Swaps 2 &amp; 3 — RMSNorm and SwiGLU</h2>
@@ -147,16 +164,15 @@ def apply_rope(x, cos, sin):        # x: (B, h, T, d_head)
     <div>
       <h3>LayerNorm → RMSNorm</h3>
       <div class="eq" style="font-size:17px">LN(x) = (x − μ)/σ · g + b<br>RMSNorm(x) = x / √(mean(x²) + ε) · g</div>
-      <p>The mean-centering is simply dropped — half the statistics, no bias, and per-paper (Zhang &amp; Sennrich
-      2019) indistinguishable quality. Tests pin the formula exactly and the scale-invariance
-      (<code>norm(10a) = norm(a)</code>).</p>
+      <p>The mean-centering is simply dropped — half the statistics, no bias. Tests pin the formula exactly and the
+      scale-invariance (<code>norm(10a) = norm(a)</code>).</p>
     </div>
     <div>
       <h3>GELU FFN → SwiGLU</h3>
       <div class="eq" style="font-size:17px">FFN(x) = GELU(x W₁) W₂<br>SwiGLU(x) = (silu(x W<sub>gate</sub>) ⊙ x W<sub>up</sub>) W<sub>down</sub></div>
       <p>Two paths instead of one: a <strong>gate</strong> (squashed by silu, deciding what passes) times a linear
-      <strong>value</strong>. Three matrices — so the inner width drops 4× → 8/3×, keeping
-      3·n·(8/3)n = 2n² = 2·n·4n: <strong>param-matched</strong>, capacity equal, race fair.</p>
+      <strong>value</strong>. Three matrices — so the inner width drops 4× → 8/3×, keeping the parameter count within
+      1% of the classic FFN (130,944 vs. 131,712 at <code>n_embd</code> = 128).</p>
     </div>
   </div>
   <p>The gating mechanism is proven by a test, not asserted: zero the gate projection → silu(0) = 0 → the value path
@@ -169,7 +185,7 @@ def apply_rope(x, cos, sin):        # x: (B, h, T, d_head)
   <pre class="mermaid">
 flowchart TB
   subgraph CLASSIC["classic 2017 · src/gpt.py"]
-    A1["tok embed<br>+ learned pos table"] --> B1["pre-LN Block<br>LayerNorm · GELU FFN 4x"] --> C1["LayerNorm"] --> D1["head"]
+    A1["tok embed<br>+ learned pos table"] --> B1["pre-norm Block<br>LayerNorm · GELU FFN 4x"] --> C1["LayerNorm"] --> D1["head"]
   end
   subgraph MODERN["modern · src/modern_gpt.py"]
     A2["tok embed<br>(nothing added)"] --> B2["pre-norm Block<br>RMSNorm · SwiGLU 8/3x<br>RoPE inside attention"] --> C2["RMSNorm"] --> D2["head"]
@@ -177,26 +193,25 @@ flowchart TB
   CLASSIC ~~~ MODERN
   </pre>
   </div>
-  <p>Everything outside the three swaps is deliberately identical: pre-norm residual structure, 4×4×128, dropout,
-  head, AdamW recipe, seed. The A/B isolates exactly the three design choices — which is why a honest ±0.1 ppl is a
-  meaningful answer rather than noise about "everything else changed too".</p>
+  <p>Everything outside the three swaps is deliberately the same: pre-norm residual structure, 4×4×128, dropout,
+  head, AdamW recipe, seed. The comparison varies only the three design choices — but with one run per arm and
+  different batch sequences, it cannot resolve a 0.1-ppl difference.</p>
 </section>
 
 <h2><span class="num">5</span>What the tests pin down</h2>
 <section class="card">
   <table>
     <tr><th>Suite</th><th>What it guarantees</th></tr>
-    <tr><td><code>test_rope.py</code></td><td>norms preserved; score depends only on m−n (shifted by 0/3/6, bit-stable); position 0 = identity; <code>rotate_half</code> is a sign-flipping involution</td></tr>
+    <tr><td><code>test_rope.py</code></td><td>norms preserved; score depends only on m−n (shifted by 0/3/6); position 0 = identity; <code>rotate_half</code> is a sign-flipping involution</td></tr>
     <tr><td><code>test_rmsnorm.py</code></td><td>matches the manual formula incl. learned gain; output RMS = gain's RMS; scale-invariant, no bias parameter</td></tr>
-    <tr><td><code>test_swiglu.py</code></td><td>matches the gated formula; param-matched vs. a classic 4× FFN within rounding+bias; zero gate ⇒ zero output</td></tr>
-    <tr><td><code>test_modern_gpt.py</code></td><td>forward/generate shapes; whole-model params within 2% of classic (FFNs exact-matched; gap = missing pos table vs. third matrix); <em>no</em> positional embedding exists anywhere</td></tr>
+    <tr><td><code>test_swiglu.py</code></td><td>matches the gated formula; parameter count within rounding + bias of a classic 4× FFN; zero gate ⇒ zero output</td></tr>
+    <tr><td><code>test_modern_gpt.py</code></td><td>forward/generate shapes; whole-model params within 2% of classic (gap = no position table, narrower FFN after rounding, no norm biases); <em>no</em> positional embedding exists anywhere</td></tr>
     <tr><td><code>test_step10_parity.py</code></td><td>teaching copy ≡ library copy: state dict transfers 1:1, logits identical, <code>generate</code> identical under the same weights and sampling seed</td></tr>
   </table>
-  <p><code>pytest tests/</code> → <strong>101 passed</strong> (16 new). Steps 02–09 tests untouched and green —
-  the classic path is byte-identical.</p>
+  <p><code>pytest tests/</code> → <strong>101 passed</strong> (16 new). Steps 02–09 code and tests are untouched.</p>
 </section>
 
-<h2><span class="num">6</span>Samples — a tie you can read</h2>
+<h2><span class="num">6</span>Samples — same league, different lines</h2>
 <section class="card">
   <div class="grid2">
   <div>
@@ -216,21 +231,22 @@ I thank thee, I beseech your grace and his points,
 So that forship a little hours be a prophet.</code></pre>
   </div>
   </div>
-  <p class="note">Same fluency tier: Shakespeare-shaped, character-names occasionally right, no semantics. Exactly
-  what two equally-sized, equally-trained char models at ppl ≈ 4.7 sound like.</p>
+  <p class="note">Excerpts from the same run. Both are Shakespeare-shaped with no semantics — what char models at
+  ppl ≈ 4.7 sound like. Samples are anecdotal and are not evidence either way.</p>
 </section>
 
 <section class="card">
   <h3>Design decisions (from the step-10 discussion)</h3>
   <ul class="obs">
     <li>Teaching file carries <strong>one A/B</strong>; the three parts live as composable modules in <code>src/</code>.</li>
-    <li>Task = Tiny Shakespeare + ppl, directly comparable to step 06.</li>
+    <li>Task = Tiny Shakespeare + ppl, comparable in configuration to step 06.</li>
     <li>Three small modules (<code>rope.py · rmsnorm.py · swiglu.py</code>) — no flags in the classic <code>Block</code>/<code>GPT</code>.</li>
     <li>Thin wrapper <code>src/modern_gpt.py</code> assembles the stack; parity pins it to the teaching copy.</li>
-    <li>Full step-06 scale, two complete runs.</li>
+    <li>Full step-06 scale, one complete run per arm.</li>
     <li>Modern arm = RoPE <em>only</em>, no absolute PE next to it — that contrast is the lesson.</li>
-    <li>SwiGLU at 8/3× — param-matched, "architecture variant", not "bigger net".</li>
-    <li>LOC exception (~150) justified: three ideas + a fair race in one file, like step 09.</li>
+    <li>SwiGLU at 8/3× — parameter count kept close to the classic 4× FFN: "architecture variant", not "bigger net".</li>
+    <li>LOC: 102 substantive lines (151 with docstring, comments and blanks), two over the limit — the same count puts
+        step 09 at 122.</li>
     <li>Classic arm imported from <code>src.gpt</code> — only the new concept is inline.</li>
   </ul>
 </section>

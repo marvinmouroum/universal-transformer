@@ -27,10 +27,10 @@ def test_forward_and_generate_shapes():
 
 
 def test_param_count_near_classic_gpt():
-    """The A/B promise: swapping architectures must not swap capacity.
-    FFNs are param-matched (test_swiglu); the whole-model gap comes from
-    the classic pos-embedding table (modern has none) vs. SwiGLU's third
-    matrix and rounding — small, and reported honestly in the step report.
+    """Swapping architectures must not swap capacity. FFNs are param-matched
+    (test_swiglu); the modern model is smaller in all three swapped parts —
+    no pos-embedding table, FFN narrower after int() rounding with no
+    biases, norms without bias — by 4.4% in total.
     """
     classic, modern = make()
     c = sum(p.numel() for p in classic.parameters())

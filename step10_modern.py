@@ -16,7 +16,7 @@ both on Tiny Shakespeare, same data, same size, same steps:
              (silu(x W_gate) * x W_up) W_down. Three matrices, so the
              inner width drops to ~8/3x — param-matched, capacity equal.
 
-LOC exception (like step 09): three ideas + a fair A/B in one file.
+102 substantive lines — two over the 100-line budget.
 """
 
 import torch

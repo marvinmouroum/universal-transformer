@@ -32,8 +32,8 @@ See [PLAN.md](PLAN.md) for the roadmap with learning goals and
 | 08 | KV-cache | (engineering) |
 | 09 | Encoder–decoder + cross-attention | Vaswani §3.1 |
 | 10 | Modern Transformer variants: RoPE, RMSNorm, SwiGLU | Modern architecture references |
-| 11 | Universal Transformer: shared recurrent block + time encoding | Universal Transformers §3.1 |
-| 12 | Adaptive Computation Time and length generalization | Universal Transformers §3.2, §4 |
+| 11 | Universal Transformer: shared recurrent block + time encoding | Universal Transformers (v3) §2.1 |
+| 12 | Adaptive Computation Time and length generalization | Universal Transformers (v3) §2.2, §3.4; Graves 2016 (ACT) |
 
 ## How the repo converges
 

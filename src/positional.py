@@ -57,3 +57,20 @@ class SinusoidalPositionalEmbedding(nn.Module):
     def forward(self, positions):
         """positions: (T,) int indices -> (T, n_embd)."""
         return self.table[positions]
+
+
+class OffsetSinusoidalPositionalEmbedding(SinusoidalPositionalEmbedding):
+    """The same fixed table behind a per-example start position (step 12).
+    Universal Transformers (UT v3 §3.4) train algorithmic tasks with
+    "positions starting with randomized offsets", so a model cannot solve
+    them from absolute positions. Set `offset` to a (B,) LongTensor right
+    before the forward pass; `None` starts every row at position 0. The
+    table must cover offset plus the longest sequence. No parameters."""
+
+    offset = None
+
+    def forward(self, positions):
+        """positions: (T,) -> (T, n_embd), or (B, T, n_embd) when an offset is set."""
+        if self.offset is None:
+            return self.table[positions]
+        return self.table[self.offset[:, None] + positions[None, :]]

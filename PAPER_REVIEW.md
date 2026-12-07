@@ -34,8 +34,8 @@ architecture variants; steps 11–12 implement the Universal Transformer ideas.
 | 3.1, 3.2.3 | Encoder self-attn + decoder cross-attn + masks | 09 Enc-Dec | — |
 | — | Later variants: RoPE, RMSNorm, SwiGLU (not in either paper) | 10 Modern variants | [#13](https://github.com/marvinmouroum/universal-transformer/pull/13) |
 | UT v3 §2.1, Eqs. 4–7 | Shared weights across depth; position/time signal (adapted) | 11 Universal Transformer | [#14](https://github.com/marvinmouroum/universal-transformer/pull/14) |
-| UT v3 §2.2, Appendix C | Adaptive Computation Time | 12 ACT | — |
-| UT v3 §§3.4, 4, Appendix B | Algorithmic length generalization; universality argument | 12 ACT experiment | — |
+| UT v3 §2.2, Appendix C | Adaptive Computation Time | 12 ACT | [#15](https://github.com/marvinmouroum/universal-transformer/pull/15) |
+| UT v3 §§3.4, 4, Appendix B | Algorithmic length generalization; universality argument | 12 ACT experiment | [#15](https://github.com/marvinmouroum/universal-transformer/pull/15) |
 
 ## Review notes (filled per step)
 
@@ -436,16 +436,121 @@ or a general ranking. The full command took 24 min 19.94 s on Apple M4 /
 PyTorch 2.14.1 (MPS). Exact per-seed losses, perplexities, timings and
 commands are in the [Step 11 report](reports/step11-universal.html).
 
-### Step 12 — Adaptive computation and universality
-_Paper says (UT v3 §4 and Appendix B):_ the reduction to a Neural GPU relies
-on sufficient memory, a convolutional transition, and depth scaling with
-input length; it does not require learned ACT. We plan an experiment on a
-toy task that requires *more computation for longer inputs*: train on short
-sequences and measure performance on longer ones.
+### Step 12 — Adaptive Computation Time
+_Paper says ([UT v3 §2.2](https://arxiv.org/html/1807.03819v3#S2.SS2)):_ ACT "is a
+mechanism for dynamically modulating the number of computational steps needed
+to process each input symbol (called the 'ponder time')". The UT adds "a
+dynamic ACT halting mechanism to each position", and "[o]nce the per-symbol
+recurrent block halts, its state is simply copied to the next step until all
+blocks halt, or we reach a maximum number of steps." The paper defers to
+Graves (2016) for the mechanism and prints its own TensorFlow variant in
+[Appendix C](https://arxiv.org/html/1807.03819v3#A3).
+[§3.4](https://arxiv.org/html/1807.03819v3#S3.SS4) trains Copy, Reverse and
+Addition at sequence length 40 and evaluates at 400, with "positions starting
+with randomized offsets to further encourage the model to learn
+position-relative transformations". [Appendix B](https://arxiv.org/html/1807.03819v3#A2)
+argues that a Transformer of constant depth cannot run functions whose
+sequential steps grow with the input, while a UT can if its number of steps
+does, "independently of whether or not adaptive computation time is employed".
 
-_ACT (UT v3 §2.2, Appendix C):_ each position learns when to halt. Step 12 is
-reserved for halting probability, remainder and ponder cost, with task
-accuracy and computation steps reported separately.
+_Graves (2016), [Eqs. 5–13](https://arxiv.org/abs/1603.08983):_ `hⁿ = σ(W_h sⁿ + b_h)`;
+a position stops at the first `n` whose running sum reaches `1 − ε`, capped at
+`M`; the remainder `R = 1 − Σ₍ₙ<N₎ hⁿ` is the last weight; the output is the
+weighted mean `Σ pⁿ sⁿ`; every position pays the ponder cost `N + R`, added
+to the loss with weight `τ`.
+
+_Adaptation:_ we keep the causal pre-LN GPT block of Step 11, switch to fixed
+sinusoidal token positions (a learned table has no rows beyond the training
+length) and add no depth signal. Each position's halting unit reads its state
+after each pass. We follow Graves' equations, not the paper's Appendix C
+listing, which reads the signal before each pass and blends passes
+geometrically (`w · new + (1 − w) · previous`). `ε` is 0.01, as in Graves'
+experiments; the UT paper states no value;
+the cap is 8; `τ` is 0.01; the halting bias starts at −2, so positions begin
+near the cap. Graves starts at +1 to avoid long pondering early in training
+and calls the choice of `τ` a weakness of the method; we did not tune it. The
+ponder cost is averaged over positions with the mean-reduced cross-entropy
+(Graves sums it over the sequence). Training always unrolls all eight passes;
+at inference the loop can stop once every position has halted, with the same
+logits (pinned by a test).
+
+_Design and checks:_ two decoder-only tasks, each trained at length 5 with 16
+symbols and tested up to 60: **Copy** (a random string, GO, the same string:
+the paper's first algorithmic task) and a **lookup** (a shuffled key–value
+dictionary, GO, a walk that follows it). Every position with a successor is
+scored. Training rows start at a random even position below 96; evaluation
+starts at position 0. Four arms per task: `classic-4` (untied GPT),
+`shared-2` and `shared-8` (Step 11's block at two and eight fixed passes) and
+`act-8` (halting, cap 8). One block has 52,371 parameters, the halting unit
+adds 65, `classic-4` has 201,747. Each arm gets 8,000 AdamW updates per task
+(batch 64, lr 1e-3), seeds 1337–1339; within a seed every arm sees the same
+batches, and every arm and seed is scored on the same 1,024 rows per test
+size. Token accuracy is teacher-forced; sequence accuracy is the exact greedy
+continuation; passes per position are reported separately. Tests compare the
+halting weights with a hand-written loop over Eqs. 6–8 and 13, pin the ponder
+gradient (Eq. 14), show that halting at once reproduces the one-pass model and
+that early stopping matches the full unroll, that the time penalty alone
+shortens pondering, and that teaching copy and library agree in values and
+gradients.
+
+_Findings (one run per arm, task and seed on Apple M4 / PyTorch 2.14.1 (MPS);
+means ± sample SD over three seeds):_
+- **Halting settles on a depth for each task, not always the same one.** With
+  eight passes available, `act-8` used 1.95 passes per position on the lookup
+  (7% of positions after one pass, 90% after two) and 1.95–1.99 at every test
+  size; `shared-2` solves the lookup with two. On copy it found different
+  depths in different seeds: 1.88 and 1.85 passes in seeds 1338 and 1339, with
+  exactly 2.00 on the positions that have a target, and 3.18 in seed 1337
+  (4.31 on scored positions, 2.24 on the others).
+- **Lookup: every arm generalizes in length.** Token accuracy at the training
+  size: `classic-4` **0.9984 ± 0.0016**, `shared-2` **0.9925 ± 0.0074**,
+  `shared-8` **0.9916 ± 0.0078**, `act-8` **0.9901 ± 0.0073**. At 16 pairs and
+  walk 60 (a 94-token row against 17 in training): **0.9788 ± 0.0098**,
+  **0.9684 ± 0.0067**, **0.9779 ± 0.0045**, **0.9575 ± 0.0083**. The mean for
+  `act-8` stayed within 0.033 of the best arm at every size; per seed it was
+  higher in 3 of 45 comparisons and lower by at most 0.058. It had not
+  converged in seed 1339 (0.982 on training-length rows at the end, against
+  0.993 and 0.998). Sequence accuracy on the 60-step continuation was 0.36–0.54.
+- **Copy: learned, not generalized.** Every arm copied the training length (at
+  least 0.999) and no arm produced an exact longer row except one. Token
+  accuracy at length 8: `classic-4` **0.072 ± 0.006**, `shared-2`
+  **0.064 ± 0.001**, `shared-8` **0.141 ± 0.083**, `act-8` **0.322 ± 0.444**,
+  the last resting on seed 1337 (0.83 against 0.07 in the other two). Beyond
+  length 8, token accuracy is not monotone: it reaches 0.41 for `shared-8` at
+  length 12 as the model repeats plausible symbols, then falls to 0.067–0.080
+  at length 60, the level of always repeating the previous symbol (1/16).
+  Sequence accuracy is zero from length 8 in every run except seed 1337's
+  `act-8` (0.19). The paper reports the same collapse for its Transformer on
+  copy (0.53 character and 0.03 sequence accuracy) but 0.91 and 0.35 for its
+  Universal Transformer; ours did not reproduce that advantage.
+- **Halting reacts to the input, usefully or not.** In the one `act-8` seed
+  that pondered longer on copy, mean passes rose from 3.18 at the training
+  length to 4.00 at length 12 and fell back to 3.30 at length 60; that run is
+  also the only one that copied a longer string at all (0.83 token accuracy,
+  0.19 exact rows at length 8). In the other seeds passes stayed within
+  1.76–1.89 at every length and copied nothing. One seed of three is an
+  observation. We did not analyse what that model computes on strings it
+  cannot copy, so nothing here tests Appendix B.
+- **Shared weights converge more slowly.** At 2,000 updates on the lookup:
+  `classic-4` 0.938, `shared-8` 0.746, `act-8` 0.784; by 8,000 every arm is
+  above 0.98. The comparison matches updates, not compute: `shared-8` and
+  `act-8` unroll eight passes per update, and no wall-clock saving from
+  halting was measured.
+- **What pilots changed:** with the lookup trained at position 0 only,
+  `classic-4` reached 100% on the training length and 14% on the longest
+  inputs (64 symbols, 8,000 updates); with randomized offsets, 37% (12,000
+  updates). Scoring EOS after the walk cost about half the token accuracy at
+  twice the training length (0.99 against 0.44), so neither task has an end
+  marker. A chained lookup needing several hops inside one position was not
+  learned by any arm at this scale, nor a lookup scored once per example.
+  With 32 or 64 symbols the shared arms were still at 90–93% when 8,000
+  updates ended. Each is one pilot run on one seed.
+
+These are short equal-update runs of two toy tasks: not a ranking of
+architectures and not evidence about ACT on real data. Exact per-seed numbers,
+pass counts and learning curves are in the [Step 12 report](reports/step12-act.html).
+Training the four arms on both tasks took 40 min 20 s per seed on average
+(sum of the reported train times).
 
 ## Equations checklist
 
@@ -458,8 +563,10 @@ accuracy and computation steps reported separately.
       in its review notes (pre-LN + laptop scale train stably without it).
 - [x] UT v3 Eqs. 1–3: scaled dot-product and multi-head attention (causally masked on the decoder)
 - [ ] UT v3 Eqs. 4–5: exact post-LN recurrence (Step 11 implements the shared-depth idea with pre-LN instead)
-- [ ] UT v3 Eqs. 6–7: fixed sinusoidal position/depth signals at every call (Step 11 uses learned signals as above)
-- [ ] UT v3 §2.2 / Appendix C: ACT halting + ponder cost (Step 12)
+- [ ] UT v3 Eqs. 6–7: fixed sinusoidal position/depth signals at every call (Step 11 uses learned signals as above;
+      Step 12 switches token positions to fixed sinusoids but still adds no depth signal)
+- [x] UT v3 §2.2 / Appendix C: ACT halting + ponder cost (Step 12, after Graves 2016 Eqs. 5–13;
+      the Appendix C listing's pre-pass signal and geometric blend are not copied — see the step's notes)
 
 ## Review rules
 

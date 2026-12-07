@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from src.positional import (  # noqa: E402
     LearnedPositionalEmbedding,
+    OffsetSinusoidalPositionalEmbedding,
     SinusoidalPositionalEmbedding,
     sinusoidal,
 )
@@ -67,3 +68,16 @@ def test_sinusoidal_module_is_a_frozen_drop_in():
     assert emb(torch.arange(6)).shape == (6, 8)
     assert not any(p.requires_grad for p in emb.parameters())
     assert torch.allclose(emb.table, sinusoidal(16, 8))
+
+
+def test_offset_table_starts_each_row_at_its_own_position():
+    """UT v3 §3.4 trains with randomized position offsets: the same frozen
+    table, indexed from a per-example start. No offset = the plain table."""
+    emb = OffsetSinusoidalPositionalEmbedding(block_size=32, n_embd=8)
+    assert emb.offset is None and not any(p.requires_grad for p in emb.parameters())
+    assert torch.allclose(emb(torch.arange(6)), sinusoidal(32, 8)[:6])
+    emb.offset = torch.tensor([0, 3, 27])
+    out = emb(torch.arange(4))
+    assert out.shape == (3, 4, 8)  # (B, T, n_embd): broadcasts like x = tok + pos
+    for b, start in enumerate((0, 3, 27)):
+        assert torch.allclose(out[b], sinusoidal(32, 8)[start:start + 4])
